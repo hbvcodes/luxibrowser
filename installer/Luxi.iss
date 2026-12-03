@@ -25,10 +25,11 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "..\dist\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\Assets\Luxi.ico"; DestDir: "{app}"; DestName: "Luxi-Taskbar.ico"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"
-Name: "{userdesktop}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"; Tasks: desktopicon
+Name: "{userprograms}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"; IconFilename: "{app}\Luxi-Taskbar.ico"
+Name: "{userdesktop}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"; IconFilename: "{app}\Luxi-Taskbar.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\LuxiBrowser.exe"; Description: "Launch Luxi Browser"; Flags: nowait postinstall skipifsilent
