@@ -172,6 +172,14 @@ function renderTabs(model) {
     const close = button('Close ' + tab.title, () => send('close-tab', tab.id), options.className);
     close.append(icon('close'));
     item.append(select, options, close);
+    item.addEventListener('mousedown', e => {
+      if (e.button === 1) e.preventDefault();
+    });
+    item.addEventListener('auxclick', e => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      send('close-tab', tab.id);
+    });
     item.title = tab.group ? tab.group + ' · ' + tab.description : tab.description;
     item.draggable = true;
     item.addEventListener('dragstart', e => { dragTab = tab.id; e.dataTransfer.setData('text/plain', tab.title); });

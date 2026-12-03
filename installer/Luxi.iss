@@ -1,11 +1,11 @@
-#define LuxiVersion "1.0.0"
+#define LuxiVersion "1.0.1"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}
 AppName=Luxi Browser
 AppVersion={#LuxiVersion}
 AppVerName=Luxi Browser {#LuxiVersion}
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 DefaultDirName={localappdata}\Programs\Luxi Browser
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os

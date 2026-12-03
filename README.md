@@ -1,6 +1,6 @@
 # Luxi Browser
 
-Luxi Browser 1.0.0 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Browser 1.0.1 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
@@ -8,7 +8,7 @@ In an ordinary window, open **Browser menu → Extensions**. Choose **Import fro
 
 Open the installed extension’s row to enable, disable, remove, or open its declared controls page. Updates require a fresh import. An extension without a stable ID may appear as a separate entry. Direct Chrome Web Store installation and automatic Store updates are unavailable. Luxi’s local test extension successfully routed an HTTP page through a proxy. VPN providers that depend on Chrome’s toolbar, identity, or a provider-specific extension ID may require additional support.
 
-Luxi includes Speed Dial, bookmarks and history, workspaces, horizontal and vertical tabs, Split View and Quick Compare, downloads, private windows, reader view, a reading list, session snapshots, and keyboard tab search. Press **Ctrl+Shift+P** for the command palette or **Ctrl+Shift+M** for the performance panel.
+Luxi includes Speed Dial, bookmarks and history, workspaces, horizontal and vertical tabs, Split View and Quick Compare, downloads, private windows, reader view, a reading list, session snapshots, and keyboard tab search. Middle-click a tab to close it. Press **Ctrl+Shift+P** for the command palette or **Ctrl+Shift+M** for the performance panel.
 
 Open **Help and page map** in the sidebar to find a screen, or read the [Luxi Browser page map](PAGE-MAP.md) for entry points and remaining design work.
 

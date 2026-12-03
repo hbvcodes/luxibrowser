@@ -1,4 +1,6 @@
-# Luxi Browser 1.0.0 Stable
+# Luxi Browser 1.0.1 Stable
+
+Middle-click a tab with the scroll-wheel button to close it in either tab layout. The tab can still be reopened with Ctrl+Shift+T.
 
 This release includes an Extensions panel for importing extensions already installed in Chrome, loading unpacked folders, and managing installed extensions. Declared extension controls open in a separate window. Extensions are isolated from the browser interface and disabled in private windows.
 

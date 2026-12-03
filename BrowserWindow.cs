@@ -378,6 +378,12 @@ public partial class BrowserWindow : Window
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             row.ContextMenu = TabMenu(tab);
             row.PreviewMouseRightButtonDown += (_, _) => row.ContextMenu = TabMenu(tab);
+            row.PreviewMouseUp += (_, e) =>
+            {
+                if (e.ChangedButton != MouseButton.Middle) return;
+                e.Handled = true;
+                CloseTab(tab);
+            };
             button.PreviewMouseLeftButtonDown += (_, e) => { dragging = tab; dragOrigin = e.GetPosition(tabStrip); };
             button.PreviewMouseMove += (_, e) =>
             {
