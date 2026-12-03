@@ -37,6 +37,17 @@ public partial class BrowserWindow
         }));
         if (tab != active) menu.Items.Add(Item("Open in Split View", () => OpenComparison(tab)));
         if (tab == comparison) menu.Items.Add(Item("Close Split View", CloseComparison));
+        var groups = new MenuItem { Header = "Move to group" };
+        foreach (string name in tabs.Where(t => t.Data.Workspace == tab.Data.Workspace).Select(t => t.Data.Group)
+            .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            groups.Items.Add(Item(name, () => SetTabGroup(tab, name)));
+        groups.Items.Add(Item("New group", () =>
+        {
+            string? name = Prompt("New tab group", "Group name");
+            if (!string.IsNullOrWhiteSpace(name)) SetTabGroup(tab, name);
+        }));
+        if (tab.Data.Group.Length > 0) groups.Items.Add(Item("Remove from group", () => SetTabGroup(tab, "")));
+        menu.Items.Add(groups);
         var move = new MenuItem { Header = "Move to workspace" };
         foreach (string name in workspaces.Where(name => name != tab.Data.Workspace))
             move.Items.Add(Item(name, () =>
@@ -77,6 +88,19 @@ public partial class BrowserWindow
         return menu;
     }
 
+    private void SetTabGroup(BrowserTab tab, string group)
+    {
+        tab.Data.Group = group;
+        var last = tabs.LastOrDefault(other => other != tab && other.Data.Workspace == tab.Data.Workspace && other.Data.Group == group);
+        if (group.Length > 0 && last is not null)
+        {
+            tabs.Remove(tab);
+            tabs.Insert(tabs.IndexOf(last) + 1, tab);
+        }
+        RefreshTabs();
+        Changed();
+    }
+
     private static string ModeName(ResourceMode mode) => mode switch
     {
         ResourceMode.MemorySaver => "Memory saver",
@@ -99,6 +123,7 @@ public partial class BrowserWindow
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (promptFrame is not null) return;
         ModifierKeys modifiers = Keyboard.Modifiers;
         if (!HandleShortcut(e.Key == Key.System ? e.SystemKey : e.Key, modifiers)) return;
         e.Handled = true;
@@ -135,9 +160,9 @@ public partial class BrowserWindow
         if (modifiers != ModifierKeys.Control) return false;
         switch (key)
         {
-            case Key.T: NewTab(); address.Focus(); break;
+            case Key.T: NewTab(); FocusChromeAddress(); break;
             case Key.W: if (focused is not null) CloseTab(focused); break;
-            case Key.L: address.Focus(); address.SelectAll(); break;
+            case Key.L: FocusChromeAddress(); break;
             case Key.F: FindInPage(); break;
             case Key.D: Bookmark(); break;
             case Key.H: ShowLibrary("History"); break;
@@ -183,9 +208,8 @@ public partial class BrowserWindow
         menu.Items.Add(Item("Session snapshots", ShowSnapshots));
         menu.Items.Add(Item("Performance", ShowPerformance, "Ctrl+Shift+M"));
         menu.Items.Add(Item("Settings", () => ShowSettings()));
-        menu.Items.Add(Item("About Luxi Browser", () => MessageBox.Show(this,
-            "Luxi Browser 0.1.0-beta.1\nMicrosoft Edge WebView2 " + RuntimeVersion(),
-            "About Luxi Browser", MessageBoxButton.OK)));
+        menu.Items.Add(Item("Help and page map", ShowPageMap));
+        menu.Items.Add(Item("About Luxi Browser", ShowAbout));
         anchor.ContextMenu = menu;
         menu.IsOpen = true;
     }
@@ -196,77 +220,95 @@ public partial class BrowserWindow
         catch (WebView2RuntimeNotFoundException) { return "runtime unavailable"; }
     }
 
-    private Window PanelWindow(string title, FrameworkElement content, double width = 520, double height = 385) => new()
+    private Window PanelWindow(string title, FrameworkElement content, double width = 520, double height = 385)
     {
-        Title = title + " · Luxi Browser",
-        Owner = this,
-        WindowStartupLocation = WindowStartupLocation.CenterOwner,
-        Background = (Brush)FindResource("Surface"),
-        Foreground = (Brush)FindResource("Ink"),
-        Content = content,
-        Width = width,
-        Height = height,
-        MinWidth = Math.Min(width, 360),
-        MinHeight = 240,
-        ShowInTaskbar = false
-    };
-
-    private FrameworkElement SpeedDial()
-    {
-        var items = new StackPanel { MaxWidth = 860, Margin = new Thickness(28, 40, 28, 35) };
-        var logo = new Image { Source = Icon, Width = 58, Height = 58, Margin = new Thickness(0, 0, 0, 9) };
-        items.Children.Add(logo);
-        items.Children.Add(new TextBlock
+        var window = new Window
         {
-            Text = isPrivate ? "Private browsing" : "Speed Dial", FontSize = 30,
-            FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 19)
-        });
-        var search = new TextBox { MaxWidth = 560, Height = 43, Margin = new Thickness(0, 0, 0, 25),
-            ToolTip = "Search or enter a web address" };
-        System.Windows.Automation.AutomationProperties.SetName(search, "Search or enter a web address");
-        var searchRow = new DockPanel { MaxWidth = 560 };
-        var go = MakeButton("Search", () => Navigate(search.Text));
-        go.Height = 43;
-        go.VerticalAlignment = VerticalAlignment.Top;
-        DockPanel.SetDock(go, Dock.Right);
-        searchRow.Children.Add(go);
-        searchRow.Children.Add(search);
-        search.KeyDown += (_, e) => { if (e.Key == Key.Enter) Navigate(search.Text); };
-        items.Children.Add(searchRow);
+            Title = title + " · Luxi Browser", Owner = this, Icon = Icon,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Width = width, Height = height,
+            MinWidth = Math.Min(width, 360), MinHeight = Math.Min(height, 240), ShowInTaskbar = false,
+            FontFamily = FontFamily, FontSize = FontSize, UseLayoutRounding = true
+        };
+        window.SetResourceReference(BackgroundProperty, "Surface");
+        window.SetResourceReference(ForegroundProperty, "Ink");
+        window.Resources["Accent"] = FindResource("Accent");
+        StyleCaption(window);
+        window.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            window.Close();
+        };
+        if (height < 240)
+        {
+            window.Content = content;
+            return window;
+        }
+
+        var page = new DockPanel();
+        var heading = new Border
+        {
+            Child = new TextBlock { Text = title, FontSize = 25, FontWeight = FontWeights.SemiBold },
+            Padding = new Thickness(20, 15, 20, 12), BorderThickness = new Thickness(0, 0, 0, 1)
+        };
+        heading.SetResourceReference(Border.BorderBrushProperty, "Line");
+        DockPanel.SetDock(heading, Dock.Top);
+        page.Children.Add(heading);
+        page.Children.Add(content);
+        window.Content = page;
+        return window;
+    }
+
+    private void ShowAbout()
+    {
+        string version = typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0];
+        if (htmlChrome)
+        {
+            ShowActions("About Luxi Browser", [new("Open page map", "", ShowPageMap)],
+                $"Version {version} · Microsoft Edge WebView2 {RuntimeVersion()}");
+            return;
+        }
+        var details = new StackPanel { Margin = new Thickness(20) };
+        var mark = LuxiMark(36);
+        mark.HorizontalAlignment = HorizontalAlignment.Left;
+        details.Children.Add(mark);
+        details.Children.Add(new TextBlock { Text = "Version " + version, Margin = new Thickness(0, 14, 0, 5) });
+        var runtime = new TextBlock { Text = "Microsoft Edge WebView2 " + RuntimeVersion(), TextWrapping = TextWrapping.Wrap };
+        runtime.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        details.Children.Add(runtime);
+        var map = MakeButton("Open page map", ShowPageMap);
+        map.HorizontalAlignment = HorizontalAlignment.Left;
+        map.Margin = new Thickness(0, 15, 0, 0);
+        details.Children.Add(map);
+        PanelWindow("About Luxi Browser", details, 440, 294).Show();
+    }
+
+    private void ShowPageMap()
+    {
+        var pages = new List<ActionRow>
+        {
+            new("Speed Dial", "New tab · Search and shortcuts", () => NewTab()),
+            new("Command palette", "Toolbar search · Ctrl+Shift+P · Tabs, bookmarks and actions", ShowPalette),
+            new("Workspaces", "Workspace picker · Switch, add or rename", ShowWorkspaces),
+            new("Bookmarks", "Sidebar · Search bookmarks or add a shortcut", () => ShowLibrary("Bookmarks")),
+            new("History", "Sidebar · Ctrl+H · Recent pages", () => ShowLibrary("History")),
+            new("Downloads", "Sidebar · Ctrl+J · Progress and cancellation", ShowDownloads),
+            new("Reading list", "Sidebar · Saved articles and unread status", () => ShowLibrary("Reading list")),
+            new("Reader view", "Browser menu · Open on a compatible article", ReaderView),
+            new("Find in page", "Browser menu · Ctrl+F", FindInPage),
+            new("Site controls", "Browser menu · Resource rules and permission reset", ShowSiteControls),
+            new("Media controls", "Browser menu · Mute and picture-in-picture", ShowMedia),
+            new("Performance", "Sidebar · Ctrl+Shift+M · RAM, CPU and tab lifecycle", ShowPerformance),
+            new("Private browsing", "Browser menu · Ctrl+Shift+N", () => new BrowserWindow(true).Show()),
+            new("About Luxi Browser", "Browser menu · Browser and runtime version", ShowAbout)
+        };
         if (!isPrivate)
         {
-            var grid = new UniformGrid { Columns = Math.Clamp(preferences.DialColumns, 2, 8) };
-            Link[] defaults = [new("Wikipedia", "https://www.wikipedia.org/"), new("Microsoft Learn", "https://learn.microsoft.com/"),
-                new("GitHub", "https://github.com/"), new("OpenStreetMap", "https://www.openstreetmap.org/")];
-            IEnumerable<Link> links = library.Bookmarks.Count == 0 ? defaults : library.Bookmarks.Take(48);
-            foreach (var link in links)
-            {
-                var tile = MakeButton(link.Title, () => Navigate(link.Url), link.Url);
-                tile.Content = new TextBlock { Text = link.Title, TextTrimming = TextTrimming.CharacterEllipsis };
-                tile.Height = 56;
-                tile.Margin = new Thickness(4);
-                if (!defaults.Contains(link))
-                {
-                    tile.ContextMenu = new ContextMenu();
-                    tile.ContextMenu.Items.Add(Item("Move earlier", () => MoveDial(link, -1)));
-                    tile.ContextMenu.Items.Add(Item("Move later", () => MoveDial(link, 1)));
-                    tile.ContextMenu.Items.Add(Item("Remove shortcut", () => { library.Bookmarks.Remove(link); Changed(); UpdateHost(); }));
-                }
-                grid.Children.Add(tile);
-            }
-            grid.Children.Add(MakeButton("+ Add shortcut", AddShortcut));
-            items.Children.Add(grid);
+            pages.Add(new("Session snapshots", "Browser menu · Save and restore workspace tabs", ShowSnapshots));
+            pages.Add(new("Settings", "Sidebar · Appearance, memory, startup, import and export", () => ShowSettings()));
         }
-        else
-        {
-            items.Children.Add(new TextBlock { Text = "Pages you visit here stay out of Luxi’s history and session restore.",
-                TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center });
-        }
-        var container = new Grid { Background = dialBrush is null ? ColorBrush("#181922") : dialBrush };
-        if (dialBrush is not null) container.Children.Add(new Border { Background = ColorBrush("#C0181922") });
-        container.Children.Add(new ScrollViewer { Content = items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        return container;
+        ShowActions("Page map", pages, "Use a tab’s right-click menu for Split View, pinning, workspace moves and resource controls. Use a web link’s right-click menu for Quick Compare.");
     }
 
     private void MoveDial(Link link, int step)
@@ -281,6 +323,7 @@ public partial class BrowserWindow
 
     private string? Prompt(string title, string caption, string initial = "")
     {
+        if (htmlChrome) return PromptInChrome(title, caption, initial);
         var stack = new StackPanel { Margin = new Thickness(16) };
         stack.Children.Add(new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
         var input = new TextBox { Text = initial, MinHeight = 34 };
@@ -323,32 +366,70 @@ public partial class BrowserWindow
         public override string ToString() => string.IsNullOrEmpty(Detail) ? Title : Title + "   ·   " + Detail;
     }
 
-    private void ShowActions(string title, IEnumerable<ActionRow> source)
+    private void ShowActions(string title, IEnumerable<ActionRow> source, string? help = null)
     {
         var rows = source.ToArray();
+        if (htmlChrome)
+        {
+            if (chromePanel?.Title == title) CloseChromePanel();
+            else DisplayChromePanel(title, rows, help);
+            return;
+        }
         var stack = new DockPanel { Margin = new Thickness(13) };
-        var search = new TextBox { MinHeight = 34, Margin = new Thickness(0, 0, 0, 8) };
+        var search = new TextBox { MinHeight = 36 };
         System.Windows.Automation.AutomationProperties.SetName(search, "Search " + title);
-        DockPanel.SetDock(search, Dock.Top);
-        stack.Children.Add(search);
+        var searchField = SearchField(search, title == "Command palette" ? "Search tabs, bookmarks and actions" : "Search " + title.ToLowerInvariant(), "\uE721");
+        searchField.Margin = new Thickness(0, 0, 0, 9);
+        DockPanel.SetDock(searchField, Dock.Top);
+        stack.Children.Add(searchField);
+        if (help is not null)
+        {
+            var guide = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 9) };
+            guide.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            DockPanel.SetDock(guide, Dock.Top);
+            stack.Children.Add(guide);
+        }
+        var empty = new TextBlock { Text = "No matching results", Margin = new Thickness(10), Visibility = Visibility.Collapsed };
+        empty.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        DockPanel.SetDock(empty, Dock.Bottom);
+        stack.Children.Add(empty);
         var results = new ListBox();
+        var template = new DataTemplate(typeof(ActionRow));
+        var entry = new FrameworkElementFactory(typeof(StackPanel));
+        var name = new FrameworkElementFactory(typeof(TextBlock));
+        name.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ActionRow.Title)));
+        name.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        name.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        entry.AppendChild(name);
+        var detail = new FrameworkElementFactory(typeof(TextBlock));
+        detail.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ActionRow.Detail)));
+        detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        detail.SetValue(TextBlock.FontSizeProperty, 11d);
+        detail.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        entry.AppendChild(detail);
+        template.VisualTree = entry;
+        results.ItemTemplate = template;
+        results.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
         stack.Children.Add(results);
-        var window = PanelWindow(title, stack, 650, 420);
+        bool inDrawer = CanDockDrawer && title is ("Workspaces" or "Bookmarks" or "History" or "Reading list" or "Page map");
+        var window = inDrawer ? null : PanelWindow(title, stack, 650, 420);
         void Refresh()
         {
             results.ItemsSource = rows.Where(row => Matches(search.Text, row.Title, row.Detail)).ToArray();
             results.SelectedIndex = results.Items.Count > 0 ? 0 : -1;
+            empty.Visibility = results.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         void Run()
         {
             if (results.SelectedItem is not ActionRow row) return;
-            window.Close();
+            if (window is null) CloseDrawer();
+            else window.Close();
             row.Run();
         }
         search.TextChanged += (_, _) => Refresh();
-        window.PreviewKeyDown += (_, e) =>
+        (window as UIElement ?? stack).PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) window.Close();
+            if (e.Key == Key.Escape && inDrawer) { e.Handled = true; CloseDrawer(); }
             else if (e.Key == Key.Enter) { e.Handled = true; Run(); }
             else if (search.IsFocused && (e.Key == Key.Down || e.Key == Key.Up) && results.Items.Count > 0)
             {
@@ -359,8 +440,9 @@ public partial class BrowserWindow
         };
         results.MouseDoubleClick += (_, _) => Run();
         Refresh();
-        window.Loaded += (_, _) => search.Focus();
-        window.Show();
+        stack.Loaded += (_, _) => search.Focus();
+        if (window is null) ShowDrawer(title, stack);
+        else window.Show();
     }
 
     private void ShowPalette()
@@ -372,8 +454,10 @@ public partial class BrowserWindow
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
             new("Downloads", "Ctrl+J", ShowDownloads),
             new("Find in page", "Ctrl+F", FindInPage), new("Performance", "Ctrl+Shift+M", ShowPerformance),
+            new("Extensions", "Load or manage unpacked browser extensions", ShowExtensions),
             new("Workspaces", "", ShowWorkspaces), new("Appearance settings", "", () => ShowSettings("appearance")),
-            new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup"))
+            new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup")),
+            new("Page map", "", ShowPageMap)
         };
         actions.AddRange(tabs.Select(tab => new ActionRow(tab.Data.Title, tab.Data.Workspace + " · " + tab.Data.Url, () => SelectTab(tab))));
         actions.AddRange(library.Bookmarks.Select(link => new ActionRow(link.Title, "Bookmark · " + link.Url, () => NewTab(link.Url))));
@@ -407,13 +491,7 @@ public partial class BrowserWindow
     private void ShowWorkspaces()
     {
         var rows = workspaces.Select(name => new ActionRow(name, $"{tabs.Count(t => t.Data.Workspace == name)} tabs", () => SwitchWorkspace(name))).ToList();
-        rows.Insert(0, new("New workspace", "", () =>
-        {
-            var name = Prompt("New workspace", "Workspace name");
-            if (string.IsNullOrWhiteSpace(name) || workspaces.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
-            workspaces.Add(name);
-            SwitchWorkspace(name);
-        }));
+        rows.Insert(0, new("New workspace", "", AddWorkspace));
         rows.Insert(1, new("Rename current workspace", workspace, () =>
         {
             string? name = Prompt("Rename workspace", "Workspace name", workspace);
@@ -514,6 +592,11 @@ public partial class BrowserWindow
                 status.Text = "Reader view could not extract enough article text.";
                 return;
             }
+            if (htmlChrome)
+            {
+                if (CurrentCore() == core) SendChrome(new { type = "reader", title = focused?.Data.Title ?? "Reader view", text });
+                return;
+            }
             var page = new DockPanel { Margin = new Thickness(18) };
             var tools = new StackPanel { Orientation = Orientation.Horizontal };
             var article = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 18, MaxWidth = 680, LineHeight = 29 };
@@ -534,8 +617,32 @@ public partial class BrowserWindow
 
     private void ShowDownloads()
     {
+        if (htmlChrome)
+        {
+            if (chromePanel?.Title == "Downloads") { CloseChromePanel(); return; }
+            var updates = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            void Refresh()
+            {
+                var entries = downloads.Select(entry =>
+                {
+                    var operation = entry.Operation;
+                    var bytes = operation?.BytesReceived ?? entry.Bytes;
+                    var total = operation?.TotalBytesToReceive ?? entry.Total;
+                    string progress = total is > 0 ? (bytes / (double)total.Value).ToString("P0") : $"{bytes:N0} bytes";
+                    return new ActionRow(entry.File, entry.State + " · " + progress, () => { });
+                }).ToList();
+                entries.AddRange(downloads.Where(entry => entry.Operation is not null)
+                    .Select(entry => new ActionRow("Cancel " + entry.File, "", () => entry.Operation?.Cancel())));
+                DisplayChromePanel("Downloads", entries, live: true, empty: "No downloads in this window.");
+            }
+            updates.Tick += (_, _) => Refresh();
+            Refresh();
+            chromePanelClosed = updates.Stop;
+            updates.Start();
+            return;
+        }
         var stack = new StackPanel { Margin = new Thickness(13) };
-        var window = PanelWindow("Downloads", new ScrollViewer { Content = stack });
+        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         void Update()
         {
@@ -554,15 +661,29 @@ public partial class BrowserWindow
                 long bytes = operation?.BytesReceived ?? entry.Bytes;
                 ulong? total = operation?.TotalBytesToReceive ?? entry.Total;
                 string progress = total is > 0 ? (bytes / (double)total.Value).ToString("P0") : $"{bytes:N0} bytes";
-                row.Children.Add(new TextBlock { Text = entry.File + " · " + entry.State + " · " + progress, TextWrapping = TextWrapping.Wrap });
-                stack.Children.Add(row);
+                var file = new StackPanel();
+                file.Children.Add(new TextBlock { Text = entry.File, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                var state = new TextBlock { Text = entry.State + " · " + progress, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+                state.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                file.Children.Add(state);
+                if (operation is not null && total is > 0)
+                {
+                    var bar = new ProgressBar { Height = 4, Maximum = 1, Value = Math.Clamp(bytes / (double)total.Value, 0, 1), Margin = new Thickness(0, 8, 0, 0) };
+                    bar.SetResourceReference(ForegroundProperty, "Accent");
+                    System.Windows.Automation.AutomationProperties.SetName(bar, entry.File + " download progress");
+                    file.Children.Add(bar);
+                }
+                row.Children.Add(file);
+                var item = new Border { Child = row, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 0, 7) };
+                item.SetResourceReference(Border.BorderBrushProperty, "Line");
+                item.SetResourceReference(Border.BackgroundProperty, "Field");
+                stack.Children.Add(item);
             }
         }
         timer.Tick += (_, _) => Update();
-        window.Closed += (_, _) => timer.Stop();
+        if (!ShowFeaturePanel("Downloads", scroll, timer.Stop)) return;
         Update();
         timer.Start();
-        window.Show();
     }
 
     private void ShowMedia()
@@ -607,15 +728,29 @@ public partial class BrowserWindow
         ShowActions(uri.IdnHost, rows);
     }
 
+    private void ShowSplitPicker()
+    {
+        if (comparison is not null)
+        {
+            CloseComparison();
+            return;
+        }
+
+        var choices = tabs.Where(tab => tab != active && tab.Data.Workspace == workspace)
+            .Select(tab => new ActionRow(tab.Data.Title, tab.Data.Url, () => OpenComparison(tab))).ToList();
+        choices.Insert(0, new("New tab in Split View", "", () => OpenComparison(NewTab("", false))));
+        ShowActions("Split View", choices);
+    }
+
     private void ShowPerformance()
     {
+        if (htmlChrome && chromePanel?.Title == "Performance") { CloseChromePanel(); return; }
         var panel = new DockPanel { Margin = new Thickness(14) };
         var summary = new TextBlock { FontSize = 15, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
         DockPanel.SetDock(summary, Dock.Top);
         panel.Children.Add(summary);
         var details = new ListBox();
         panel.Children.Add(details);
-        var window = PanelWindow("Performance", panel, 710, 450);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         var previous = new Dictionary<int, TimeSpan>();
         var clock = Stopwatch.StartNew();
@@ -648,13 +783,31 @@ public partial class BrowserWindow
             string cpuLabel = previous.Count == 0 ? "Sampling CPU…" : (cpuTime / Math.Max(seconds, .001) / Environment.ProcessorCount).ToString("P2") + " CPU";
             previous = current;
             last = clock.Elapsed;
-            summary.Text = $"{workingSet / 1048576d:N0} MiB working set · {cpuLabel}\n{tabs.Count(t => t.View is not null)} open views · ordinary soft cap {preferences.LiveCap} · {tabs.Count(IsProtected)} protected";
+            if (htmlChrome)
+            {
+                var rows = tabs.Select(t => new ActionRow(t.Data.Title, Describe(t), () => SelectTab(t))).ToArray();
+                DisplayChromePanel("Performance", rows,
+                    $"{tabs.Count(t => t.State == ViewState.Live)} live views · cap {preferences.LiveCap} · {tabs.Count(IsProtected)} protected",
+                    live: true, metrics: $"RAM {workingSet / 1048576d:N0} MiB · {cpuLabel}");
+                return;
+            }
+            summary.Text = $"{workingSet / 1048576d:N0} MiB working set · {cpuLabel}\n"
+                + $"{tabs.Count(t => t.State == ViewState.Live)} live · {tabs.Count(t => t.State == ViewState.Suspended)} suspended · "
+                + $"{tabs.Count(t => t.State == ViewState.Unloaded && t.Data.Url.Length > 0)} unloaded · "
+                + $"{tabs.Count(t => t.State == ViewState.Restoring)} restoring\n"
+                + $"Ordinary view soft cap {preferences.LiveCap} · {tabs.Count(IsProtected)} protected";
             details.ItemsSource = tabs.Select(t => $"{t.Data.Title} · {t.Data.Workspace} · {Describe(t)}").ToArray();
         }
         timer.Tick += (_, _) => Sample();
-        window.Closed += (_, _) => timer.Stop();
+        if (htmlChrome)
+        {
+            Sample();
+            chromePanelClosed = timer.Stop;
+            timer.Start();
+            return;
+        }
+        if (!ShowFeaturePanel("Performance", panel, timer.Stop)) return;
         Sample();
         timer.Start();
-        window.Show();
     }
 }

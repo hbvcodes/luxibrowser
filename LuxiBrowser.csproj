@@ -7,12 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LuxiBrowser</AssemblyName>
     <Product>Luxi Browser</Product>
-    <Version>0.1.0-beta.1</Version>
+    <Version>1.0.0</Version>
     <ApplicationIcon>Assets/Luxi.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <Resource Include="Assets/Luxi.ico" />
+    <Content Include="Assets/Chrome/**" Exclude="Assets/Chrome/tailwind.config.cjs;Assets/Chrome/tailwind.input.css"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

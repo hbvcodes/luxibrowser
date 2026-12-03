@@ -1,0 +1,338 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
+
+namespace Luxi;
+
+public partial class BrowserWindow
+{
+    private readonly Dictionary<string, Window> extensionWindows = new();
+    private bool managingExtensions;
+
+    private sealed record ExtensionManifest(string Name, string? PopupPage, string? OptionsPage, IReadOnlyList<string> Permissions, bool CanChangeProxy);
+    private static string ImportRoot => Path.Combine(BrowserStore.Root, "Imported Extensions");
+
+    private List<ActionRow> ExtensionImportRows() =>
+    [
+        new("Import from Chrome", "Installed folder", () => LoadExtension(importFromChrome: true)),
+        new("Load unpacked", "Choose a folder", () => LoadExtension(importFromChrome: false))
+    ];
+
+    private void ShowExtensions()
+    {
+        if (isPrivate)
+        {
+            status.Text = "Extensions are available in ordinary Luxi windows.";
+            return;
+        }
+        RunExtensionAction(RefreshExtensions);
+    }
+
+    private async void RunExtensionAction(Func<Task> action)
+    {
+        if (managingExtensions || closing || isPrivate) return;
+        managingExtensions = true;
+        try { await action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException or COMException)
+        {
+            if (!closing)
+                DisplayChromePanel("Extensions", ExtensionImportRows(), ex.Message);
+        }
+        finally { managingExtensions = false; }
+    }
+
+    private async Task<T> WithExtensionProfile<T>(Func<CoreWebView2Profile, Task<T>> action)
+    {
+        var shared = await GetEnvironment();
+        ObjectDisposedException.ThrowIf(closing, this);
+        knownEnvironments.Add(shared);
+        if (Content is not Grid host) throw new InvalidOperationException("The browser profile is still starting.");
+
+        using var view = new WebView2CompositionControl
+        {
+            Width = 1, Height = 1, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top
+        };
+        host.Children.Insert(0, view);
+        try
+        {
+            await view.EnsureCoreWebView2Async(shared, shared.CreateCoreWebView2ControllerOptions());
+            ObjectDisposedException.ThrowIf(closing, this);
+            return await action(view.CoreWebView2.Profile);
+        }
+        finally { host.Children.Remove(view); }
+    }
+
+    private async Task RefreshExtensions()
+    {
+        var extensions = await WithExtensionProfile(async profile =>
+        {
+            var installed = await profile.GetBrowserExtensionsAsync();
+            return installed.Where(extension => library.ExtensionFolders.ContainsKey(extension.Id))
+                .Select(extension => (extension.Id, extension.Name, extension.IsEnabled)).ToArray();
+        });
+        if (closing) return;
+        var rows = ExtensionImportRows();
+        rows.AddRange(extensions.OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(extension => new ActionRow(extension.Name, extension.IsEnabled ? "Enabled" : "Disabled",
+                () => ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled))));
+        DisplayChromePanel("Extensions", rows, extensions.Length == 0
+            ? "Select an extension’s version folder containing manifest.json. For a Web Store extension, install it in Chrome first."
+            : "Extensions run in ordinary windows. Proxy and VPN behavior depends on the extension.");
+    }
+
+    private void LoadExtension(bool importFromChrome) => RunExtensionAction(async () =>
+    {
+        var picker = new OpenFolderDialog { Title = "Choose the folder containing manifest.json" };
+        if (importFromChrome)
+        {
+            string chromeProfiles = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Google", "Chrome", "User Data");
+            string defaults = Path.Combine(chromeProfiles, "Default", "Extensions");
+            if (Directory.Exists(defaults)) picker.InitialDirectory = defaults;
+            else if (Directory.Exists(chromeProfiles)) picker.InitialDirectory = chromeProfiles;
+        }
+        if (picker.ShowDialog(this) != true) { await RefreshExtensions(); return; }
+        string folder = picker.FolderName;
+        var manifest = ReadExtensionManifest(folder);
+        string permissions = manifest.Permissions.Count == 0 ? "No permissions listed in the manifest."
+            : "Requested permissions and sites:\n" + string.Join("\n", manifest.Permissions);
+        string warning = manifest.CanChangeProxy
+            ? "\n\nThis extension can change how Luxi routes browsing traffic." : "";
+        if (PromptInChrome("Load " + manifest.Name + "?", permissions + warning, confirmOnly: true) is null)
+        {
+            if (!closing) await RefreshExtensions();
+            return;
+        }
+
+        string? copy = importFromChrome ? Path.Combine(ImportRoot, Guid.NewGuid().ToString("N")) : null;
+        try
+        {
+            if (copy is not null)
+            {
+                await Task.Run(() => CopyExtensionFolder(folder, copy, root: true));
+                folder = copy;
+            }
+            var installed = await WithExtensionProfile(async profile =>
+            {
+                var extension = await profile.AddBrowserExtensionAsync(folder);
+                return (extension.Id, extension.Name);
+            });
+            library.ExtensionFolders.TryGetValue(installed.Id, out var previous);
+            library.ExtensionFolders[installed.Id] = folder;
+            copy = null;
+            if (previous != folder) DeleteImport(previous);
+            Changed();
+            if (!closing) status.Text = "Loaded " + installed.Name;
+        }
+        finally { DeleteImport(copy); }
+        if (closing) return;
+        await RefreshExtensions();
+    });
+
+    private void ShowExtensionDetails(string id, string name, bool enabled)
+    {
+        var rows = new List<ActionRow>();
+        string? entry = null;
+        if (enabled && library.ExtensionFolders.TryGetValue(id, out string? folder))
+        {
+            try
+            {
+                var manifest = ReadExtensionManifest(folder);
+                entry = manifest.PopupPage ?? manifest.OptionsPage;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
+            { status.Text = "The extension folder or manifest is unavailable."; }
+        }
+
+        if (entry is not null)
+            rows.Add(new("Open extension controls", "", () => OpenExtensionWindow(id, name, entry)));
+        rows.Add(new(enabled ? "Disable extension" : "Enable extension", "",
+            () => ChangeExtension(id, name, enabled ? "disable" : "enable")));
+        rows.Add(new("Remove extension", "", () => ChangeExtension(id, name, "remove")));
+        rows.Add(new("Back to extensions", "", ShowExtensions));
+        DisplayChromePanel(name, rows, enabled ? "Extension enabled." : "Extension disabled.");
+    }
+
+    private void ChangeExtension(string id, string name, string change) => RunExtensionAction(async () =>
+    {
+        if (change == "remove" && PromptInChrome("Remove " + name + "?", "Remove the extension from this Luxi profile?", confirmOnly: true) is null)
+        {
+            if (!closing) await RefreshExtensions();
+            return;
+        }
+
+        if (change != "enable" && extensionWindows.TryGetValue(id, out var window)) window.Close();
+        await WithExtensionProfile(async profile =>
+        {
+            var installed = await profile.GetBrowserExtensionsAsync();
+            var extension = installed.FirstOrDefault(item => item.Id == id);
+            if (extension is null) return false;
+            if (change == "remove") await extension.RemoveAsync();
+            else await extension.EnableAsync(change == "enable");
+            return true;
+        });
+        if (closing) return;
+        if (change == "remove" && library.ExtensionFolders.Remove(id, out string? folder))
+        {
+            DeleteImport(folder);
+            Changed();
+        }
+        await RefreshExtensions();
+    });
+
+    private static ExtensionManifest ReadExtensionManifest(string folder)
+    {
+        var manifest = new FileInfo(Path.Combine(folder, "manifest.json"));
+        if (!manifest.Exists) throw new FileNotFoundException("Choose the folder containing manifest.json.");
+        if (manifest.Length > 1024 * 1024) throw new JsonException("The extension manifest exceeds 1 MiB.");
+        using var file = manifest.OpenRead();
+        using var document = JsonDocument.Parse(file);
+        var root = document.RootElement;
+        string name = GetManifestString(root, "name") ?? Path.GetFileName(folder);
+        string? popup = null;
+        foreach (string member in new[] { "action", "browser_action", "page_action" })
+            if (root.TryGetProperty(member, out var property) && GetManifestString(property, "default_popup") is { Length: > 0 } path)
+            {
+                popup = path;
+                break;
+            }
+
+        string? options = root.TryGetProperty("options_ui", out var optionsUi) ? GetManifestString(optionsUi, "page") : null;
+        options ??= GetManifestString(root, "options_page");
+        var permissions = new HashSet<string>(StringComparer.Ordinal);
+        void ReadPermissions(JsonElement node, string member)
+        {
+            if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(member, out var value) || value.ValueKind != JsonValueKind.Array) return;
+            foreach (var item in value.EnumerateArray())
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } permission)
+                    permissions.Add(permission);
+        }
+
+        ReadPermissions(root, "permissions");
+        ReadPermissions(root, "host_permissions");
+        if (root.TryGetProperty("content_scripts", out var scripts) && scripts.ValueKind == JsonValueKind.Array)
+            foreach (var script in scripts.EnumerateArray()) ReadPermissions(script, "matches");
+        string[] preview = permissions.Order().Take(20).ToArray();
+        return new ExtensionManifest(name, popup, options, permissions.Count > preview.Length
+            ? [.. preview, $"and {permissions.Count - preview.Length} more"] : preview, permissions.Contains("proxy"));
+    }
+
+    private static void CopyExtensionFolder(string source, string target, bool root = false)
+    {
+        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("An extension folder or file points outside the selected folder.");
+        Directory.CreateDirectory(target);
+        foreach (string entry in Directory.EnumerateFileSystemEntries(source))
+        {
+            string name = Path.GetFileName(entry);
+            if (root && name.Equals("_metadata", StringComparison.OrdinalIgnoreCase)) continue;
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("An extension folder or file points outside the selected folder.");
+            string destination = Path.Combine(target, name);
+            if ((attributes & FileAttributes.Directory) != 0) CopyExtensionFolder(entry, destination);
+            else File.Copy(entry, destination);
+        }
+    }
+
+    private static void DeleteImport(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return;
+        try
+        {
+            string path = Path.GetFullPath(folder);
+            if (!string.Equals(Path.GetDirectoryName(path), Path.GetFullPath(ImportRoot), StringComparison.OrdinalIgnoreCase) ||
+                !Guid.TryParseExact(Path.GetFileName(path), "N", out _) || !Directory.Exists(path) ||
+                (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+            Directory.Delete(path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { System.Diagnostics.Debug.WriteLine(ex); }
+    }
+
+    private static string? GetManifestString(JsonElement node, string item) =>
+        node.ValueKind == JsonValueKind.Object && node.TryGetProperty(item, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
+
+    private static bool IsExtensionPage(string address, string id) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == "chrome-extension" && uri.Host == id;
+
+    private void OpenExtensionWindow(string id, string name, string path) => RunExtensionAction(async () =>
+    {
+        if (extensionWindows.TryGetValue(id, out var opened))
+        {
+            opened.Activate();
+            return;
+        }
+        if (!Uri.TryCreate(new Uri("chrome-extension://" + id + "/"), path, out var address) ||
+            !IsExtensionPage(address.AbsoluteUri, id))
+            throw new InvalidOperationException("The extension does not declare a local controls page.");
+
+        var shared = await GetEnvironment();
+        if (closing) return;
+        var view = new WebView2CompositionControl();
+        var window = PanelWindow(name, view, 430, 620);
+        bool closed = false;
+        window.Closed += (_, _) =>
+        {
+            closed = true;
+            extensionWindows.Remove(id);
+            view.Dispose();
+        };
+        extensionWindows[id] = window;
+        window.Show();
+        try
+        {
+            await view.EnsureCoreWebView2Async(shared, shared.CreateCoreWebView2ControllerOptions());
+            if (closed) return;
+            var core = view.CoreWebView2;
+            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            var installed = await core.Profile.GetBrowserExtensionsAsync();
+            if (closed) return;
+            if (!installed.Any(item => item.Id == id && item.IsEnabled))
+                throw new InvalidOperationException("Enable the extension before opening its controls.");
+
+            core.NavigationStarting += (_, e) =>
+            {
+                if (IsExtensionPage(e.Uri, id)) return;
+                e.Cancel = true;
+                OpenExternalExtensionLink(e.Uri);
+            };
+            core.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (IsExtensionPage(e.Uri, id))
+                {
+                    string destination = e.Uri;
+                    Dispatcher.BeginInvoke(() => { if (!closed) core.Navigate(destination); });
+                }
+                else OpenExternalExtensionLink(e.Uri);
+            };
+            core.NavigationCompleted += (_, e) =>
+            {
+                if (!e.IsSuccess && !closed) window.Title = name + " · Controls could not load";
+            };
+            core.Navigate(address.AbsoluteUri);
+        }
+        catch
+        {
+            if (!closed) window.Close();
+            throw;
+        }
+    });
+
+    private void OpenExternalExtensionLink(string address)
+    {
+        if (Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            Dispatcher.BeginInvoke(() => { if (!closing) NewTab(uri.AbsoluteUri); });
+    }
+}

@@ -14,6 +14,10 @@ public partial class App : Application
             Resources["Ink"] = SystemColors.WindowTextBrush;
             Resources["Muted"] = SystemColors.WindowTextBrush;
             Resources["Accent"] = SystemColors.HighlightBrush;
+            Resources["Field"] = SystemColors.WindowBrush;
+            Resources["Line"] = SystemColors.WindowTextBrush;
+            Resources["Hover"] = SystemColors.ControlBrush;
+            Resources["Selected"] = SystemColors.ControlBrush;
         }
         var window = new BrowserWindow(false);
         window.Show();

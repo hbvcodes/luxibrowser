@@ -57,17 +57,14 @@ public partial class BrowserWindow
             return;
         }
 
-        var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27), Visibility = Visibility.Hidden };
+        var view = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27), Visibility = Visibility.Hidden };
         tab.View = view;
         viewport.Children.Add(view);
         tab.State = ViewState.Restoring;
         if (IsForeground(tab)) UpdateHost();
         try
         {
-            environment ??= isPrivate
-                ? CoreWebView2Environment.CreateAsync(userDataFolder: profilePath)
-                : ordinaryEnvironment ??= CoreWebView2Environment.CreateAsync(userDataFolder: profilePath);
-            var shared = await environment;
+            var shared = await GetEnvironment();
             if (tab.View != view || closing) return;
             knownEnvironments.Add(shared);
             var options = shared.CreateCoreWebView2ControllerOptions();
@@ -98,7 +95,7 @@ public partial class BrowserWindow
         }
     }
 
-    private void ConfigureView(BrowserTab tab, WebView2 view)
+    private void ConfigureView(BrowserTab tab, WebView2CompositionControl view)
     {
         var core = view.CoreWebView2;
         core.Settings.IsWebMessageEnabled = false;
@@ -327,7 +324,7 @@ public partial class BrowserWindow
         finally { sweeping = false; }
     }
 
-    private static async Task RememberScroll(BrowserTab tab, WebView2 view)
+    private static async Task RememberScroll(BrowserTab tab, WebView2CompositionControl view)
     {
         if (tab.State != ViewState.Live) return;
         try
@@ -380,17 +377,20 @@ public partial class BrowserWindow
         fullscreen = !fullscreen;
         if (fullscreen)
         {
+            CloseDrawer();
+            CloseChromePanel();
             previousWindowState = WindowState;
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
         }
         else
         {
-            WindowStyle = WindowStyle.SingleBorderWindow;
+            if (!htmlChrome) WindowStyle = WindowStyle.SingleBorderWindow;
             WindowState = previousWindowState;
             fullscreenFromPage = false;
         }
-        chrome.Visibility = status.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        header.Visibility = ((Border)status.Parent).Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
         RebuildLayout();
+        ScheduleChromeState();
     }
 }

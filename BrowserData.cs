@@ -13,6 +13,7 @@ public sealed class TabRecord
     public string Url { get; set; } = "";
     public string Title { get; set; } = "Speed Dial";
     public string Workspace { get; set; } = "Main";
+    public string Group { get; set; } = "";
     public bool Pinned { get; set; }
     public bool KeepRunning { get; set; }
     public ResourceMode Mode { get; set; }
@@ -23,7 +24,7 @@ public sealed class TabRecord
 public sealed class BrowserTab(TabRecord record)
 {
     public TabRecord Data { get; } = record;
-    public WebView2? View { get; set; }
+    public WebView2CompositionControl? View { get; set; }
     public ViewState State { get; set; }
     public DateTime LastActive { get; set; } = DateTime.UtcNow;
     public int Downloads { get; set; }
@@ -35,6 +36,10 @@ public sealed record Link(string Title, string Url);
 public sealed record Snapshot(string Name, List<TabRecord> Tabs);
 public sealed class Preferences
 {
+    internal const string GoogleSearch = "https://www.google.com/search?q={query}";
+    private const string LegacySearch = "https://www.bing.com/search?q={query}";
+    private string searchUrl = GoogleSearch;
+
     public int Version { get; set; } = 1;
     public bool LowMemory { get; set; } = true;
     public int LiveCap { get; set; } = 2;
@@ -43,8 +48,13 @@ public sealed class Preferences
     public bool RestoreProtected { get; set; }
     public bool RestoreSession { get; set; } = true;
     public string Homepage { get; set; } = "";
-    public string SearchUrl { get; set; } = "https://www.bing.com/search?q={query}";
-    public string Accent { get; set; } = "#A79CFF";
+    public string SearchUrl
+    {
+        get => searchUrl;
+        set => searchUrl = string.Equals(value?.Trim(), LegacySearch, StringComparison.OrdinalIgnoreCase)
+            ? GoogleSearch : value ?? GoogleSearch;
+    }
+    public string Accent { get; set; } = "#FFFFFF";
     public string DialWallpaper { get; set; } = "";
     public string FrameWallpaper { get; set; } = "";
     public string WallpaperFit { get; set; } = "Fill";
@@ -67,6 +77,7 @@ public sealed class LibraryData
     public HashSet<string> ReadingRead { get; set; } = [];
     public List<Snapshot> Snapshots { get; set; } = [];
     public Dictionary<string, ResourceMode> SiteModes { get; set; } = [];
+    public Dictionary<string, string> ExtensionFolders { get; set; } = [];
 }
 
 internal static class BrowserStore

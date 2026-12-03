@@ -24,7 +24,11 @@ public partial class BrowserWindow : Window
     private readonly Grid shell = new();
     private readonly Grid layout = new();
     private readonly Grid viewport = new() { ClipToBounds = true };
-    private readonly DockPanel chrome = new() { LastChildFill = true };
+    private readonly DockPanel chrome = new() { LastChildFill = true, Margin = new Thickness(10, 0, 10, 7) };
+    private readonly Border tabBand = new();
+    private readonly Border header = new() { Margin = new Thickness(10, 7, 10, 9) };
+    private readonly Border viewportFrame = new() { Margin = new Thickness(0, 0, 10, 10) };
+    private readonly DockPanel browserBody = new();
     private readonly StackPanel tabStrip = new();
     private readonly ScrollViewer tabScroll = new();
     private readonly TextBox address = new() { Height = 34 };
@@ -71,7 +75,7 @@ public partial class BrowserWindow : Window
         profilePath = isPrivate ? Path.Combine(Path.GetTempPath(), "LuxiPrivate", Guid.NewGuid().ToString("N"))
             : Path.Combine(BrowserStore.Root, "WebView2");
 
-        Title = isPrivate ? "Luxi Browser Beta · Private" : "Luxi Browser Beta";
+        Title = isPrivate ? "Luxi Browser · Private" : "Luxi Browser";
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/Luxi.ico"));
         Width = 1240;
         Height = 800;
@@ -79,37 +83,55 @@ public partial class BrowserWindow : Window
         MinHeight = 400;
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 13;
-        Background = ColorBrush("#181922");
-        SourceInitialized += (_, _) =>
-        {
-            if (SystemParameters.HighContrast) return;
-            int enabled = 1;
-            DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref enabled, sizeof(int));
-        };
+        UseLayoutRounding = true;
+        SetResourceReference(BackgroundProperty, "Surface");
+        StyleCaption(this);
         Content = shell;
         shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        shell.Children.Add(chrome);
-        Grid.SetRow(layout, 1);
-        shell.Children.Add(layout);
+        var headerRows = new StackPanel();
+        headerRows.Children.Add(tabBand);
+        headerRows.Children.Add(chrome);
+        header.Child = headerRows;
+        StyleGlass(header);
+        shell.Children.Add(header);
+        Grid.SetRow(browserBody, 1);
+        shell.Children.Add(browserBody);
+        var rail = CreateRail();
+        DockPanel.SetDock(rail, Dock.Left);
+        browserBody.Children.Add(rail);
+        var viewportStack = new DockPanel();
+        viewportFrame.Child = viewportStack;
+        StyleGlass(viewportFrame);
+        browserBody.Children.Add(viewportFrame);
         status.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        Grid.SetRow(status, 2);
-        shell.Children.Add(status);
+        status.FontSize = 11;
+        var footer = new Border { Child = status, BorderThickness = new Thickness(0, 1, 0, 0) };
+        footer.SetResourceReference(Border.BorderBrushProperty, "Line");
+        DockPanel.SetDock(footer, Dock.Bottom);
+        viewportStack.Children.Add(footer);
+        viewportStack.Children.Add(layout);
 
-        var brand = new Image { Source = Icon, Width = 22, Height = 22, Margin = new Thickness(12, 0, 8, 0) };
-        DockPanel.SetDock(brand, Dock.Left);
-        chrome.Children.Add(brand);
-        back = AddChrome("←", "Back", () => CurrentCore()?.GoBack());
-        forward = AddChrome("→", "Forward", () => CurrentCore()?.GoForward());
-        AddChrome("↻", "Reload", () => CurrentCore()?.Reload());
-        AddChrome("⌂", "Home", () => Navigate(preferences.Homepage));
-        var menuButton = AddChrome("☰", "Browser menu", () => { }, Dock.Right);
+        back = AddChrome("\uE72B", "Back", () => CurrentCore()?.GoBack());
+        forward = AddChrome("\uE72A", "Forward", () => CurrentCore()?.GoForward());
+        AddChrome("\uE72C", "Reload", () => CurrentCore()?.Reload());
+        AddChrome("\uE80F", "Home", () => Navigate(preferences.Homepage));
+        var menuButton = AddChrome("\uE712", "Browser menu", () => { }, Dock.Right);
         menuButton.Click += (_, _) => ShowBrowserMenu(menuButton);
-        AddChrome("★", "Bookmark this page", Bookmark, Dock.Right);
-        AddChrome("⊞", "Workspaces", ShowWorkspaces, Dock.Right);
-        AddChrome("+", "New tab", () => NewTab(), Dock.Right);
-        address.Margin = new Thickness(6, 7, 6, 7);
+        AddChrome("\uE734", "Bookmark this page", Bookmark, Dock.Right);
+        AddChrome("\uE8A7", "Split View", ShowSplitPicker, Dock.Right);
+        AddChrome("\uE721", "Command palette · Ctrl+Shift+P", ShowPalette, Dock.Right);
+        var addressPanel = SearchField(address, "Search or enter an address", "\uE721");
+        addressPanel.Margin = new Thickness(7, 0, 5, 0);
+        var addressShortcut = new TextBlock
+        {
+            Text = "Ctrl+L", FontFamily = new FontFamily("Consolas"), FontSize = 11,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 13, 0), IsHitTestVisible = false
+        };
+        addressShortcut.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        address.Padding = new Thickness(34, 5, 57, 5);
+        addressPanel.Children.Add(addressShortcut);
         System.Windows.Automation.AutomationProperties.SetName(address, "Address and search");
         address.TextChanged += (_, _) =>
         {
@@ -119,7 +141,7 @@ public partial class BrowserWindow : Window
         };
         address.GotKeyboardFocus += (_, _) => address.SelectAll();
         address.PreviewKeyDown += AddressKeyDown;
-        chrome.Children.Add(address);
+        chrome.Children.Add(addressPanel);
         suggestions.PlacementTarget = address;
         suggestions.Child = suggestionList;
         suggestionList.PreviewMouseLeftButtonUp += (_, _) => AcceptSuggestion();
@@ -139,18 +161,27 @@ public partial class BrowserWindow : Window
             e.Cancel = true;
             if (closing) return;
             closing = true;
+            if (promptFrame is not null) promptFrame.Continue = false;
             scheduler.Stop();
+            CloseDrawer();
+            CloseChromePanel();
+            chromeUpdate.Stop();
+            if (htmlChrome) StatusText.RemoveValueChanged(status, OnChromeStatusChanged);
             autosave.Stop();
             suggestionsDelay.Stop();
             await Save();
             foreach (var tab in tabs.ToArray()) DisposeView(tab);
+            chromeView?.Dispose();
             canClose = true;
             if (isPrivate) await Task.Run(CleanPrivateProfile);
             Close();
         };
         ApplyAppearance();
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
+            if (htmlChrome) return;
+            await InitializeChrome();
+            if (closing) return;
             var restored = tabs.ElementAtOrDefault(session.Selected);
             if (restored?.Data.Workspace != workspace) restored = tabs.FirstOrDefault(t => t.Data.Workspace == workspace);
             if (restored is null) NewTab(preferences.Homepage);
@@ -168,8 +199,7 @@ public partial class BrowserWindow : Window
 
     private Button AddChrome(string label, string hint, Action action, Dock dock = Dock.Left)
     {
-        var button = MakeButton(label, action, hint);
-        button.MinWidth = 34;
+        var button = IconButton(label, hint, action);
         DockPanel.SetDock(button, dock);
         chrome.Children.Add(button);
         return button;
@@ -194,10 +224,23 @@ public partial class BrowserWindow : Window
         }
         dialBrush = LoadWallpaper(preferences.DialWallpaper);
         frameBrush = LoadWallpaper(preferences.FrameWallpaper);
-        shell.Background = frameBrush is null ? (Brush)FindResource("Surface") : frameBrush;
-        chrome.Background = frameBrush is null ? Brushes.Transparent : ColorBrush("#E820212A");
+        shell.SetResourceReference(Panel.BackgroundProperty, "Field");
+        if (!SystemParameters.HighContrast) shell.Background = ColorBrush("#050507");
+        if (frameBrush is not null)
+        {
+            frameBrush.Opacity = .28;
+            shell.Background = new DrawingBrush(new DrawingGroup
+            {
+                Children =
+                {
+                    new GeometryDrawing((Brush)FindResource("Field"), null, new RectangleGeometry(new Rect(0, 0, 1, 1))),
+                    new GeometryDrawing(frameBrush, null, new RectangleGeometry(new Rect(0, 0, 1, 1)))
+                }
+            });
+        }
         RebuildLayout();
         UpdateHost();
+        SendChromeAppearance();
     }
 
     private ImageBrush? LoadWallpaper(string path)
@@ -224,21 +267,44 @@ public partial class BrowserWindow : Window
 
     private void RebuildLayout()
     {
+        if (htmlChrome) { ScheduleChromeState(); return; }
         layout.Children.Clear();
         layout.ColumnDefinitions.Clear();
         layout.RowDefinitions.Clear();
-        var tabsDock = new DockPanel { LastChildFill = true, Margin = new Thickness(7, 3, 7, 3) };
+        tabBand.Child = null;
+        var tabsDock = new DockPanel { LastChildFill = true, Margin = new Thickness(10, 5, 10, 4) };
         if (workspacePicker.Parent is Panel parent) parent.Children.Remove(workspacePicker);
         if (tabScroll.Parent is Panel scrollParent) scrollParent.Children.Remove(tabScroll);
         var vertical = preferences.VerticalTabs;
         tabStrip.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
         tabScroll.HorizontalScrollBarVisibility = vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         tabScroll.VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        if (!vertical)
+        {
+            var brand = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 9, 0) };
+            var mark = MarkTile(28, 15, 10);
+            mark.Margin = new Thickness(0, 0, 7, 0);
+            brand.Children.Add(mark);
+            brand.Children.Add(new TextBlock { Text = isPrivate ? "Luxi · Private" : "Luxi", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            DockPanel.SetDock(brand, Dock.Left);
+            tabsDock.Children.Add(brand);
+        }
         DockPanel.SetDock(workspacePicker, vertical ? Dock.Top : Dock.Left);
         tabsDock.Children.Add(workspacePicker);
+        var newTab = IconButton("\uE710", "New tab · Ctrl+T", () => NewTab());
+        if (vertical)
+        {
+            newTab.Content = IconLabel("\uE710", "New tab", 13);
+            newTab.HorizontalContentAlignment = HorizontalAlignment.Left;
+        }
+        DockPanel.SetDock(newTab, vertical ? Dock.Top : Dock.Right);
+        tabsDock.Children.Add(newTab);
         tabsDock.Children.Add(tabScroll);
         tabsDock.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
-        viewport.Background = ColorBrush("#12131B");
+        browserBody.Children[0].Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        viewportFrame.Margin = fullscreen ? new Thickness(0) : new Thickness(0, 0, 10, 10);
+        viewportFrame.BorderThickness = fullscreen ? new Thickness(0) : new Thickness(1);
+        viewport.SetResourceReference(Panel.BackgroundProperty, "Field");
         Grid.SetColumn(viewport, 0);
         Grid.SetRow(viewport, 0);
         if (vertical)
@@ -250,40 +316,66 @@ public partial class BrowserWindow : Window
                     : new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(tabsDock, tabColumn);
             Grid.SetColumn(viewport, 1 - tabColumn);
+            layout.Children.Add(tabsDock);
         }
         else
         {
-            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            Grid.SetRow(viewport, 1);
+            tabBand.Child = tabsDock;
         }
-        layout.Children.Add(tabsDock);
         layout.Children.Add(viewport);
         RefreshTabs();
     }
 
     private void RefreshTabs()
     {
-        workspacePicker.Content = workspace + "  ▾";
+        if (htmlChrome) { ScheduleChromeState(); return; }
+        workspacePicker.Content = IconLabel("\uE81E", workspace + "  ▾", 13);
+        workspacePicker.MaxWidth = preferences.VerticalTabs ? double.PositiveInfinity : 150;
         workspacePicker.ToolTip = "Switch workspace";
         tabStrip.Children.Clear();
         foreach (var tab in tabs.Where(t => t.Data.Workspace == workspace))
         {
             var row = new DockPanel { Margin = new Thickness(2), LastChildFill = true };
-            if (!preferences.VerticalTabs) row.Width = tab.Data.Pinned ? 126 : 175;
-            var close = MakeButton("×", () => CloseTab(tab), "Close " + tab.Data.Title);
+            var surface = new Border { Child = row, CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1), Margin = new Thickness(3, 1, 3, 1) };
+            if (!preferences.VerticalTabs) surface.Width = tab.Data.Pinned ? 126 : 189;
+            bool visible = tab == active || tab == comparison;
+            surface.SetResourceReference(Border.BackgroundProperty, visible ? "Selected" : "Control");
+            surface.SetResourceReference(Border.BorderBrushProperty, visible ? "Accent" : "Line");
+            var close = IconButton("\uE711", "Close " + tab.Data.Title, () => CloseTab(tab));
             close.MinWidth = 27;
-            close.Padding = new Thickness(4);
+            close.MinHeight = 26;
+            close.Margin = new Thickness(0);
+            close.Padding = new Thickness(3);
             DockPanel.SetDock(close, Dock.Right);
             row.Children.Add(close);
-            var label = new TextBlock
+            var tabOptions = IconButton("\uE712", "Tab options for " + tab.Data.Title, () =>
             {
-                Text = (tab.Data.Pinned ? "◆ " : "") + (IsProtected(tab) ? "◈ " : "") + tab.Data.Title,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
+                var menu = TabMenu(tab);
+                menu.PlacementTarget = row;
+                menu.Placement = PlacementMode.Bottom;
+                menu.IsOpen = true;
+            });
+            tabOptions.MinWidth = tabOptions.MinHeight = 23;
+            tabOptions.Margin = new Thickness(0);
+            tabOptions.Padding = new Thickness(2);
+            DockPanel.SetDock(tabOptions, Dock.Right);
+            row.Children.Add(tabOptions);
+            var label = IconLabel(tab.Data.Pinned ? "\uE718" : tab.Data.Url.Length == 0 ? "\uE8A5" : "\uE774", tab.Data.Title, 12);
+            if (IsProtected(tab))
+            {
+                var indicator = Glyph("\uE72E", 11);
+                indicator.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+                indicator.Margin = new Thickness(4, 0, 0, 0);
+                DockPanel.SetDock(indicator, Dock.Right);
+                label.Children.Insert(1, indicator);
+            }
             var button = MakeButton("", () => SelectTab(tab), tab.Data.Title + " · " + Describe(tab));
             button.Content = label;
-            if (tab == active || tab == comparison) button.SetResourceReference(Button.BorderBrushProperty, "Accent");
+            button.Background = Brushes.Transparent;
+            button.Padding = new Thickness(6, 3, 2, 3);
+            button.Margin = new Thickness(0);
+            button.MinHeight = 26;
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             row.ContextMenu = TabMenu(tab);
             row.PreviewMouseRightButtonDown += (_, _) => row.ContextMenu = TabMenu(tab);
             button.PreviewMouseLeftButtonDown += (_, e) => { dragging = tab; dragOrigin = e.GetPosition(tabStrip); };
@@ -306,7 +398,7 @@ public partial class BrowserWindow : Window
                 }
             };
             row.Children.Add(button);
-            tabStrip.Children.Add(row);
+            tabStrip.Children.Add(surface);
         }
     }
 
@@ -387,9 +479,9 @@ public partial class BrowserWindow : Window
 
     private void UpdateHost()
     {
-        foreach (var overlay in viewport.Children.Cast<UIElement>().Where(child => child is not WebView2).ToArray())
+        foreach (var overlay in viewport.Children.Cast<UIElement>().Where(child => child is not WebView2CompositionControl).ToArray())
             viewport.Children.Remove(overlay);
-        foreach (var view in viewport.Children.OfType<WebView2>())
+        foreach (var view in viewport.Children.OfType<WebView2CompositionControl>())
             view.Visibility = Visibility.Hidden;
         viewport.ColumnDefinitions.Clear();
         viewport.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(comparison is null ? 1 : splitRatio, GridUnitType.Star) });
@@ -402,6 +494,7 @@ public partial class BrowserWindow : Window
             {
                 double width = viewport.ActualWidth - 6;
                 if (width > 0) splitRatio = Math.Clamp(viewport.ColumnDefinitions[0].ActualWidth / width, .2, .8);
+                ScheduleChromeState();
             };
             Grid.SetColumn(splitter, 1);
             viewport.Children.Add(splitter);
@@ -409,11 +502,14 @@ public partial class BrowserWindow : Window
         Mount(active, 0);
         Mount(comparison, 2);
         SyncAddress();
+        ApplyChromeLayout();
     }
 
     private void Mount(BrowserTab? tab, int column)
     {
         if (tab is null) return;
+        if (htmlChrome && tab.Data.Url.Length == 0) return;
+        if (htmlChrome && comparison is null && (tab.View is null || tab.State == ViewState.Restoring)) return;
         FrameworkElement pane;
         if (tab.View is not null && tab.State != ViewState.Restoring)
         {
@@ -461,6 +557,7 @@ public partial class BrowserWindow : Window
         back.IsEnabled = core?.CanGoBack == true;
         forward.IsEnabled = core?.CanGoForward == true;
         if (focused is not null) status.Text = Describe(focused);
+        ScheduleChromeState();
     }
 
     private CoreWebView2? CurrentCore() => focused?.View?.CoreWebView2;
@@ -488,7 +585,7 @@ public partial class BrowserWindow : Window
         if (!input.Any(char.IsWhiteSpace) && (input.Contains('.') || input.StartsWith("localhost", StringComparison.OrdinalIgnoreCase))
             && Uri.TryCreate("https://" + input, UriKind.Absolute, out uri)) return uri.AbsoluteUri;
         if (input.StartsWith("g ", StringComparison.OrdinalIgnoreCase))
-            return "https://www.google.com/search?q=" + Uri.EscapeDataString(input[2..]);
+            return Preferences.GoogleSearch.Replace("{query}", Uri.EscapeDataString(input[2..]), StringComparison.Ordinal);
         if (input.StartsWith("ddg ", StringComparison.OrdinalIgnoreCase))
             return "https://duckduckgo.com/?q=" + Uri.EscapeDataString(input[4..]);
         var search = preferences.SearchUrl.Replace("{query}", Uri.EscapeDataString(input), StringComparison.Ordinal);

@@ -1,0 +1,485 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Luxi Browser</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <link rel="stylesheet" href="layout.css">
+  <link rel="stylesheet" href="chrome.css">
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    html, body {
+      font-family: 'Inter', sans-serif;
+      background-color: #050507;
+      color: #FAFAFA;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+    input[type="search"]::-webkit-search-decoration,
+    input[type="search"]::-webkit-search-cancel-button,
+    input[type="search"]::-webkit-search-results-button,
+    input[type="search"]::-webkit-search-results-decoration {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    .font-display {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .liquid-bg {
+      background-color: #050507;
+    }
+    .liquid-glass {
+      background: linear-gradient(145deg, rgba(24, 24, 28, 0.68) 0%, rgba(10, 10, 13, 0.58) 100%);
+      backdrop-filter: blur(32px) saturate(150%);
+      -webkit-backdrop-filter: blur(32px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+        0 18px 44px -14px rgba(0, 0, 0, 0.75);
+    }
+    .liquid-glass-strong {
+      background: linear-gradient(155deg, rgba(28, 28, 33, 0.90) 0%, rgba(13, 13, 16, 0.88) 100%);
+      backdrop-filter: blur(40px) saturate(150%);
+      -webkit-backdrop-filter: blur(40px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 24px 64px -12px rgba(0, 0, 0, 0.85);
+    }
+    .liquid-pill {
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: all 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .liquid-pill:hover {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+    .liquid-pill-active {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.35),
+        0 6px 20px -4px rgba(255, 255, 255, 0.14);
+    }
+    .liquid-tile {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.02) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+      transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 200ms ease, background 200ms ease;
+    }
+    .liquid-tile:hover {
+      transform: translateY(-2px);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%);
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+  </style>
+</head>
+<body class="liquid-bg text-ink font-sans antialiased selection:bg-white/25 selection:text-ink relative">
+
+  <!-- Discreet Fluid Cursor-Following Background Canvas -->
+  <canvas id="fluid-bg" aria-hidden="true" class="fixed inset-0 w-full h-full pointer-events-none z-0"></canvas>
+
+  <!-- Fluid Outer Desktop Frame -->
+  <div class="h-screen p-3 flex flex-col gap-3 relative z-10" id="frame">
+
+    <!-- FLOATING TOP LIQUID GLASS HEADER (Title + Tabs + Omnibox) -->
+    <header class="liquid-glass rounded-glass px-3.5 py-2.5 flex flex-col gap-2.5 relative z-30">
+
+      <!-- Row 1: Brand + Workspace Pill + Fluid Tab Strip + Window Controls -->
+      <div class="flex items-center gap-2.5">
+        <!-- Luxi Emblem & Window Title -->
+        <div class="flex items-center gap-2 pr-1 shrink-0">
+          <div class="w-7 h-7 rounded-xl bg-white/10 border border-white/25 flex items-center justify-center shadow-inner">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M7 4V17H18" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+              <circle cx="17.5" cy="6.5" r="2.2" fill="#FFFFFF"></circle>
+            </svg>
+          </div>
+          <span class="font-display font-semibold text-[13px] tracking-tight text-ink">Luxi</span>
+          <span id="private-pill" class="hidden px-2 py-0.5 rounded-pill bg-white/15 border border-white/35 text-ink font-medium text-[11px]">Private</span>
+        </div>
+
+        <!-- Workspace Switcher Pill -->
+        <div class="relative shrink-0">
+          <button type="button" data-menu="workspace-menu" aria-expanded="false" class="liquid-pill px-3 py-1.5 rounded-pill flex items-center gap-1.5 text-[12px] font-medium text-ink">
+            <span id="ws-dot" class="w-2 h-2 rounded-full bg-lavender"></span>
+            <span id="ws-label">Work</span>
+            <span class="material-symbols-outlined text-[15px] text-ink-muted" aria-hidden="true">unfold_more</span>
+          </button>
+
+          <!-- WORKSPACE MENU -->
+          <div id="workspace-menu" class="hidden liquid-glass-strong rounded-panel absolute left-0 top-full mt-2 w-72 p-2 z-50 flex flex-col gap-1">
+          </div>
+        </div>
+
+        <!-- Fluid Pill Tabs -->
+        <div id="tab-anchor"><nav aria-label="Open tabs" id="tab-strip" class="flex-1 flex items-center gap-1.5 overflow-x-auto" role="tablist"></nav></div>
+
+        <!-- Minimal Window Controls -->
+        <div class="flex items-center gap-1.5 pl-2 shrink-0">
+          <button type="button" aria-label="Minimize" data-command="minimize" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">remove</span>
+          </button>
+          <button type="button" aria-label="Maximize" data-command="maximize" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">crop_square</span>
+          </button>
+          <button type="button" aria-label="Close" data-command="close" class="w-7 h-7 rounded-full hover:bg-rose-err/25 flex items-center justify-center text-ink-muted hover:text-rose-err">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Navigation Controls + Floating Glass Omnibox + Action Pills -->
+      <div class="flex items-center gap-2">
+        <!-- Back, Forward, Reload, Home -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" disabled aria-label="Back" data-command="back" class="w-8 h-8 rounded-pill flex items-center justify-center text-ink-dim opacity-40 cursor-not-allowed">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">arrow_back</span>
+          </button>
+          <button type="button" disabled aria-label="Forward" data-command="forward" class="w-8 h-8 rounded-pill flex items-center justify-center text-ink-dim opacity-40 cursor-not-allowed">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">arrow_forward</span>
+          </button>
+          <button type="button" data-command="reload" aria-label="Reload" class="w-8 h-8 rounded-pill hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">refresh</span>
+          </button>
+          <button type="button" data-command="home" aria-label="Home" class="w-8 h-8 rounded-pill hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">home</span>
+          </button>
+        </div>
+
+        <!-- Unified Liquid Glass Omnibox -->
+        <div class="relative flex-1 max-w-3xl mx-auto">
+          <form class="liquid-pill rounded-pill px-3.5 py-1.5 flex items-center gap-2.5 focus-within:border-lavender/60 focus-within:bg-white/10">
+            <span id="omni-icon" class="material-symbols-outlined text-[15px] text-lavender shrink-0" aria-hidden="true">search</span>
+            <input id="address-input" aria-label="Address and search" type="text" autocomplete="off" spellcheck="false" value="luxi://speed-dial" placeholder="Search with Google or enter a URL" class="flex-1 bg-transparent border-0 p-0 font-mono text-[12px] text-ink placeholder:text-ink-dim focus:ring-0">
+            <span class="px-2 py-0.5 rounded-pill bg-white/5 text-[10px] font-mono text-ink-dim hidden sm:inline">Ctrl+L</span>
+          </form>
+
+          <!-- Local Suggestions Menu -->
+          <div id="address-suggestions" class="hidden liquid-glass-strong rounded-panel absolute left-0 right-0 top-full mt-2 p-2 z-50 flex flex-col gap-1">
+          </div>
+        </div>
+
+        <!-- Right Quick Action Pills: Command Palette, Split View, Bookmark, Browser Menu -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" data-command="palette" title="Command palette (Ctrl+Shift+P)" class="liquid-pill px-2.5 py-1.5 rounded-pill flex items-center gap-1.5 text-[12px] text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[16px] text-lavender" aria-hidden="true">manage_search</span>
+            <span class="hidden md:inline font-mono text-[11px]">Ctrl+Shift+P</span>
+          </button>
+          <button type="button" data-command="split" title="Split View" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">splitscreen_right</span>
+          </button>
+          <button type="button" data-command="bookmark" title="Bookmark (Ctrl+D)" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
+            <span id="bookmark-icon" class="material-symbols-outlined text-[17px]" aria-hidden="true">star</span>
+          </button>
+
+          <!-- Browser Menu Trigger -->
+          <div class="relative">
+            <button type="button" data-menu="browser-menu" aria-expanded="false" aria-label="Browser menu" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">more_horiz</span>
+            </button>
+
+            <!-- FULL BROWSER MENU (⋯) -->
+            <div id="browser-menu" class="hidden liquid-glass-strong rounded-panel absolute right-0 top-full mt-2 w-72 p-2 z-50 flex flex-col gap-0.5">
+              <button type="button" data-command="new" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-lavender" aria-hidden="true">add_box</span>New tab</span>
+                <span class="font-mono text-[11px] text-ink-dim">Ctrl+T</span>
+              </button>
+              <button type="button" data-command="private" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-cyan-tint" aria-hidden="true">visibility_off</span>New private window</span>
+                <span class="font-mono text-[11px] text-ink-dim">Ctrl+Shift+N</span>
+              </button>
+              <button type="button" data-command="recent" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">restore_page</span>Recently closed tabs</span>
+                <span class="font-mono text-[11px] text-ink-dim">Ctrl+Shift+T</span>
+              </button>
+
+              <div class="my-1 border-t border-white/10"></div>
+
+              <button type="button" data-command="split" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">splitscreen_right</span>Split View</span>
+                <span class="font-mono text-[11px] text-lavender">2 panes</span>
+              </button>
+              <button type="button" data-command="reader" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">chrome_reader_mode</span>Reader view</span>
+                <span class="font-mono text-[11px] text-ink-dim">Article</span>
+              </button>
+              <button type="button" data-command="find" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">find_in_page</span>Find in page</span>
+                <span class="font-mono text-[11px] text-ink-dim">Ctrl+F</span>
+              </button>
+
+              <!-- Inline Zoom Row -->
+              <div class="px-3 py-1.5 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">zoom_in</span>Zoom</span>
+                <div class="flex items-center gap-1 bg-white/5 rounded-pill px-1.5 py-0.5 border border-white/10">
+                  <button type="button" data-command="zoom-out" class="w-5 h-5 rounded-full hover:bg-white/15 flex items-center justify-center text-[13px]">−</button>
+                  <span id="zoom-val" class="font-mono text-[11px] px-1.5 tabular-nums">100%</span>
+                  <button type="button" data-command="zoom-in" class="w-5 h-5 rounded-full hover:bg-white/15 flex items-center justify-center text-[13px]">+</button>
+                </div>
+              </div>
+
+              <div class="my-1 border-t border-white/10"></div>
+
+              <button type="button" data-panel="site-controls" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">tune</span>Site controls &amp; media</span>
+                <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
+              </button>
+              <button type="button" data-panel="settings" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">settings</span>Settings</span>
+                <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
+              </button>
+              <button type="button" data-panel="extensions" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span>Extensions</span>
+                <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN BODY: FLOATING LEFT DOCK + LIQUID VIEWPORT + SLIDE-OVER GLASS PANEL -->
+    <div class="flex-1 flex gap-3 min-h-0 relative">
+
+      <!-- Floating Left Liquid Glass Dock -->
+      <aside aria-label="Feature dock" class="liquid-glass rounded-glass w-14 py-3 flex flex-col items-center justify-between shrink-0">
+        <div class="flex flex-col items-center gap-1.5">
+          <button type="button" data-panel="workspaces" title="Workspaces" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">workspaces</span>
+          </button>
+          <button type="button" data-panel="bookmarks" title="Bookmarks" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">bookmarks</span>
+          </button>
+          <button type="button" data-panel="reading" title="Reading list" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu_book</span>
+          </button>
+          <button type="button" data-panel="history" title="History &amp; Closed Tabs" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">history</span>
+          </button>
+          <button type="button" data-panel="downloads" title="Downloads (Ctrl+J)" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors relative">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+            <span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-cyan-tint"></span>
+          </button>
+        </div>
+
+        <div class="flex flex-col items-center gap-1.5">
+          <button type="button" data-panel="performance" title="Performance (Ctrl+Shift+M)" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-lavender transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">speed</span>
+          </button>
+          <button type="button" data-panel="settings" title="Settings" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+          </button>
+          <button type="button" data-panel="help" title="Help &amp; Page map" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">help_outline</span>
+          </button>
+        </div>
+      </aside>
+
+      <aside id="vertical-tabs" aria-label="Vertical tabs" class="hidden liquid-glass rounded-glass"></aside>
+
+      <!-- Main Fluid Viewport -->
+      <main class="flex-1 liquid-glass rounded-glass flex flex-col overflow-hidden relative">
+
+        <div id="page-slot" class="flex flex-1 min-h-0">
+        <section id="view-speed-dial" class="flex-1 flex flex-col items-center justify-center px-8 py-12">
+          <div class="w-full max-w-3xl flex flex-col items-center gap-8">
+
+            <!-- Luminous Luxi Emblem -->
+            <div class="flex flex-col items-center gap-3">
+              <div class="w-16 h-16 rounded-3xl bg-white/10 border border-white/25 flex items-center justify-center shadow-lg">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M7 4V17H18" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
+                  <circle cx="17.5" cy="6.5" r="2.2" fill="#FFFFFF"></circle>
+                </svg>
+              </div>
+              <h1 class="font-display font-bold text-[34px] tracking-tight text-ink">Luxi Browser</h1>
+            </div>
+
+            <!-- Liquid Glass Search Bar -->
+            <form class="w-full max-w-xl liquid-pill rounded-pill px-5 py-3 flex items-center gap-3 focus-within:border-lavender/60 focus-within:bg-white/10">
+              <span class="material-symbols-outlined text-[20px] text-lavender" aria-hidden="true">search</span>
+              <input id="dial-input" aria-label="Search Speed Dial" type="search" autocomplete="off" placeholder="Search with Google or enter an address" class="flex-1 bg-transparent border-0 p-0 text-[15px] text-ink placeholder:text-ink-dim focus:ring-0">
+              <button type="submit" aria-label="Go" class="w-9 h-9 rounded-pill bg-lavender text-obsidian hover:bg-white flex items-center justify-center transition-colors">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+              </button>
+            </form>
+
+            <!-- Speed Dial Grid -->
+            <div class="w-full flex flex-col gap-4">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-[13px] font-semibold tracking-wide text-ink-muted">Speed Dial</span>
+                <button type="button" data-command="add-shortcut" class="liquid-pill px-3 py-1 rounded-pill flex items-center gap-1.5 text-[12px] font-medium text-ink">
+                  <span class="material-symbols-outlined text-[15px] text-lavender" aria-hidden="true">add</span>
+                  <span>Add shortcut</span>
+                </button>
+              </div>
+
+              <div id="dial-grid" class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                <!-- Wikipedia -->
+                <a href="#" data-site="wikipedia" class="liquid-tile rounded-panel p-4 flex flex-col items-center gap-3 text-center">
+                  <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M3.2 5.5H6.4L9.8 14.8L12.1 9.2L10.3 5.5H13.3L14.8 8.8L16.3 5.5H19.1L16.1 11.4L18.4 16.5L21 5.5H23.2L18.8 19.5H16.9L14.2 13.7L11.4 19.5H9.5L4.5 5.5H3.2Z" fill="#F4F5FA"></path>
+                    </svg>
+                  </div>
+                  <div class="min-w-0 w-full">
+                    <p class="text-[13px] font-semibold text-ink truncate">Wikipedia</p>
+                    <p class="font-mono text-[11px] text-ink-dim truncate">wikipedia.org</p>
+                  </div>
+                </a>
+
+                <!-- Microsoft Learn -->
+                <a href="#" data-site="learn" class="liquid-tile rounded-panel p-4 flex flex-col items-center gap-3 text-center">
+                  <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="2" y="2" width="9.2" height="9.2" rx="1.2" fill="#F25022"></rect>
+                      <rect x="12.8" y="2" width="9.2" height="9.2" rx="1.2" fill="#7FBA00"></rect>
+                      <rect x="2" y="12.8" width="9.2" height="9.2" rx="1.2" fill="#00A4EF"></rect>
+                      <rect x="12.8" y="12.8" width="9.2" height="9.2" rx="1.2" fill="#FFB900"></rect>
+                    </svg>
+                  </div>
+                  <div class="min-w-0 w-full">
+                    <p class="text-[13px] font-semibold text-ink truncate">Microsoft Learn</p>
+                    <p class="font-mono text-[11px] text-ink-dim truncate">learn.microsoft.com</p>
+                  </div>
+                </a>
+
+                <!-- GitHub -->
+                <a href="#" data-site="github" class="liquid-tile rounded-panel p-4 flex flex-col items-center gap-3 text-center">
+                  <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="#F4F5FA" aria-hidden="true">
+                      <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"></path>
+                    </svg>
+                  </div>
+                  <div class="min-w-0 w-full">
+                    <p class="text-[13px] font-semibold text-ink truncate">GitHub</p>
+                    <p class="font-mono text-[11px] text-ink-dim truncate">github.com</p>
+                  </div>
+                </a>
+
+                <!-- OpenStreetMap -->
+                <a href="#" data-site="osm" class="liquid-tile rounded-panel p-4 flex flex-col items-center gap-3 text-center">
+                  <div class="w-11 h-11 rounded-2xl bg-emerald-ok/15 border border-emerald-ok/30 flex items-center justify-center">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 2.5C8.4 2.5 5.5 5.4 5.5 9C5.5 13.8 12 21.5 12 21.5C12 21.5 18.5 13.8 18.5 9C18.5 5.4 15.6 2.5 12 2.5Z" fill="#6EE7B7" fill-opacity="0.22" stroke="#6EE7B7" stroke-width="1.8"></path>
+                      <circle cx="12" cy="9" r="2.6" fill="#6EE7B7"></circle>
+                    </svg>
+                  </div>
+                  <div class="min-w-0 w-full">
+                    <p class="text-[13px] font-semibold text-ink truncate">OpenStreetMap</p>
+                    <p class="font-mono text-[11px] text-ink-dim truncate">openstreetmap.org</p>
+                  </div>
+                </a>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <section id="reader-view" class="hidden flex-1 min-h-0 overflow-y-auto px-8 py-6">
+          <div class="flex flex-wrap items-center gap-2 mb-4">
+            <button type="button" id="reader-smaller" class="liquid-pill rounded-pill px-3 py-1.5" aria-label="Smaller text">A−</button>
+            <button type="button" id="reader-larger" class="liquid-pill rounded-pill px-3 py-1.5" aria-label="Larger text">A+</button>
+            <button type="button" id="reader-width" class="liquid-pill rounded-pill px-3 py-1.5">Line width</button>
+            <button type="button" data-command="save-reading" class="liquid-pill rounded-pill px-3 py-1.5">Save to reading list</button>
+            <button type="button" id="reader-close" class="liquid-pill rounded-pill px-3 py-1.5">Original page</button>
+          </div>
+          <article id="reader-article" class="mx-auto">
+            <h1 id="reader-title" class="font-display text-[24px] font-semibold mb-4"></h1>
+            <div id="reader-copy"></div>
+          </article>
+        </section>
+
+        <div id="page-placeholder" class="hidden flex-1 items-center justify-center"><button class="liquid-pill rounded-pill px-4 py-2" data-command="restore">Reload tab</button></div>
+        </div>
+        <!-- Floating Bottom Status Pill -->
+        <div id="statusbar" class="px-4 py-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+          <span id="status-msg" class="text-ink-muted">Ready</span>
+          <span class="font-mono text-ink-dim tabular-nums" id="metrics"></span>
+        </div>
+      </main>
+
+      <!-- FLOATING LIQUID GLASS FEATURE DRAWER (All Dock Menus) -->
+      <aside id="feature-panel" class="hidden liquid-glass-strong rounded-glass w-96 p-4 flex flex-col gap-4 overflow-y-auto z-30">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <h2 id="panel-title" class="font-display font-semibold text-[16px] text-ink">Menu</h2>
+          <button type="button" data-command="close-panel" aria-label="Close" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div id="panel-body" class="flex flex-col gap-3"></div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- TAB CONTEXT MENU (Right-click or ⋮ on any tab) -->
+  <div id="tab-context-menu" class="hidden fixed liquid-glass-strong rounded-panel w-64 p-2 z-50 flex flex-col gap-0.5">
+    <div id="tab-ctx-header" class="px-3 py-1 text-[11px] font-mono text-ink-dim truncate border-b border-white/10 mb-1">Tab</div><div id="tab-actions"></div>
+  </div>
+
+  <!-- COMMAND PALETTE MODAL (Ctrl+Shift+P) -->
+  <div id="command-palette" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-start justify-center pt-24 px-4">
+    <div class="liquid-glass-strong rounded-glass w-full max-w-xl overflow-hidden">
+      <div class="flex items-center gap-3 px-4 py-3.5 border-b border-white/10">
+        <span class="material-symbols-outlined text-[19px] text-lavender" aria-hidden="true">manage_search</span>
+        <input id="palette-input" type="text" placeholder="Search open tabs, bookmarks, settings, or actions…" class="flex-1 bg-transparent border-0 p-0 text-[14px] text-ink placeholder:text-ink-dim focus:ring-0">
+        <span class="px-2 py-0.5 rounded-pill bg-white/10 font-mono text-[10px] text-ink-dim">Esc</span>
+      </div>
+      <div id="palette-results" class="p-2 flex flex-col gap-1 max-h-80 overflow-y-auto">
+      </div>
+    </div>
+  </div>
+
+  <div id="entry-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-start justify-center pt-24 px-4">
+    <form id="entry-form" class="liquid-glass-strong rounded-glass w-full max-w-md p-5">
+      <h2 id="entry-title" class="font-display font-semibold text-[18px] text-ink"></h2>
+      <label for="entry-input" id="entry-label" class="block text-[13px] mt-3 mb-2 text-ink-muted"></label>
+      <input id="entry-input" type="text" autocomplete="off" class="liquid-pill rounded-pill w-full px-3 py-2 text-[13px]">
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" id="entry-cancel" class="liquid-pill rounded-pill px-4 py-1.5 text-[13px]">Cancel</button>
+        <button type="submit" class="rounded-pill bg-lavender text-obsidian px-4 py-1.5 text-[13px]">OK</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="chrome.js"></script>
+</body>
+</html>

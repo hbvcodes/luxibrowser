@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace Luxi;
@@ -16,20 +17,39 @@ public partial class BrowserWindow
             status.Text = "Open Settings in an ordinary Luxi window.";
             return;
         }
-        var dock = new DockPanel { Margin = new Thickness(14) };
-        var search = new TextBox { Text = query, Height = 34, Margin = new Thickness(0, 0, 0, 10), ToolTip = "Search settings" };
+        if (htmlChrome)
+        {
+            if (chromePanel?.Title == "Settings" && query.Length == 0) CloseChromePanel();
+            else ShowChromeSettings(query);
+            return;
+        }
+        var dock = new DockPanel { Margin = new Thickness(15) };
+        var search = new TextBox { Text = query, Height = 36, ToolTip = "Search settings" };
         System.Windows.Automation.AutomationProperties.SetName(search, "Search settings");
-        DockPanel.SetDock(search, Dock.Top);
-        dock.Children.Add(search);
-        var stack = new StackPanel();
-        dock.Children.Add(new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        var window = PanelWindow("Settings", dock, 620, 640);
+        var field = SearchField(search, "Search settings", "\uE721");
+        field.Margin = new Thickness(0, 0, 0, 12);
+        DockPanel.SetDock(field, Dock.Top);
+        dock.Children.Add(field);
+        string[] sections = ["Appearance", "Memory", "Startup and search", "Import and export"];
+        var navigation = new ListBox { ItemsSource = sections, Width = 151, Margin = new Thickness(0, 0, 13, 0), SelectedIndex = 0 };
+        System.Windows.Automation.AutomationProperties.SetName(navigation, "Settings sections");
+        DockPanel.SetDock(navigation, Dock.Left);
+        dock.Children.Add(navigation);
+        var stack = new StackPanel { Margin = new Thickness(4, 0, 10, 6) };
+        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        dock.Children.Add(scroll);
+        var window = PanelWindow("Settings", dock, 770, 685);
+        window.MinWidth = 545;
+        bool Includes(int section, string terms) => string.IsNullOrWhiteSpace(search.Text)
+            ? navigation.SelectedIndex == section
+            : Matches(search.Text, terms);
 
         void Render()
         {
             stack.Children.Clear();
             var defaults = new Preferences();
-            if (Matches(search.Text, "appearance accent wallpaper background image fit layout vertical horizontal sidebar speed dial columns"))
+            window.Resources["Accent"] = FindResource("Accent");
+            if (Includes(0, "appearance accent wallpaper background image fit layout vertical horizontal sidebar speed dial columns"))
             {
                 Header("Appearance", () =>
                 {
@@ -41,6 +61,36 @@ public partial class BrowserWindow
                     preferences.DialColumns = defaults.DialColumns;
                     ApplyAppearance(); Changed(); Render();
                 });
+                var preview = new Border
+                {
+                    CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 11),
+                    Padding = new Thickness(11)
+                };
+                preview.SetResourceReference(Border.BorderBrushProperty, "Line");
+                preview.SetResourceReference(Border.BackgroundProperty, "Field");
+                var samples = new UniformGrid { Columns = 2 };
+                AddSample("Browser frame", frameBrush);
+                AddSample("Speed Dial", dialBrush);
+                preview.Child = samples;
+                stack.Children.Add(preview);
+
+                void AddSample(string label, Brush? wallpaper)
+                {
+                    var sample = new Grid { Height = 60, Margin = new Thickness(3) };
+                    sample.SetResourceReference(Panel.BackgroundProperty, "Control");
+                    if (wallpaper is not null)
+                    {
+                        var image = wallpaper.Clone();
+                        image.Opacity = label == "Browser frame" ? .28 : .40;
+                        sample.Children.Add(new Border { Background = image });
+                    }
+                    var caption = IconLabel(label == "Browser frame" ? "\uE737" : "\uE8A5", label, 13);
+                    ((TextBlock)caption.Children[0]).SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+                    caption.HorizontalAlignment = HorizontalAlignment.Center;
+                    caption.VerticalAlignment = VerticalAlignment.Center;
+                    sample.Children.Add(caption);
+                    samples.Children.Add(sample);
+                }
                 Check("Show vertical tabs", preferences.VerticalTabs, value => { preferences.VerticalTabs = value; ApplyAppearance(); });
                 Check("Place vertical tabs on the right", preferences.SidebarRight, value => { preferences.SidebarRight = value; ApplyAppearance(); });
                 Number("Sidebar width", preferences.SidebarWidth, 145, 350, value => { preferences.SidebarWidth = value; RebuildLayout(); });
@@ -59,7 +109,7 @@ public partial class BrowserWindow
                     preferences.WallpaperFit = value; ApplyAppearance();
                 });
             }
-            if (Matches(search.Text, "memory resource performance balanced low memory live cap idle suspend unload"))
+            if (Includes(1, "memory resource performance balanced low memory live cap idle suspend unload"))
             {
                 Header("Memory", () =>
                 {
@@ -78,7 +128,7 @@ public partial class BrowserWindow
                 Number("Ordinary live-view soft cap", preferences.LiveCap, 1, 20, value => preferences.LiveCap = value);
                 Number("Idle time in seconds", preferences.IdleSeconds, 5, 3600, value => preferences.IdleSeconds = value);
             }
-            if (Matches(search.Text, "startup session restore protected reopen homepage search engine aliases"))
+            if (Includes(2, "startup session restore protected reopen homepage search engine aliases"))
             {
                 Header("Startup and search", () =>
                 {
@@ -104,7 +154,7 @@ public partial class BrowserWindow
                 });
                 stack.Children.Add(new TextBlock { Text = "Address-bar aliases  ·  g for Google  ·  ddg for DuckDuckGo", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 9) });
             }
-            if (Matches(search.Text, "settings export import backup json"))
+            if (Includes(3, "settings export import backup json"))
             {
                 Header("Import and export", null);
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal };
@@ -147,6 +197,8 @@ public partial class BrowserWindow
                 }));
                 stack.Children.Add(buttons);
             }
+            if (stack.Children.Count == 0)
+                stack.Children.Add(new TextBlock { Text = "No settings match your search.", Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap });
         }
 
         void Header(string title, Action? reset)
@@ -194,6 +246,7 @@ public partial class BrowserWindow
             {
                 if (apply(input.Text.Trim()))
                 {
+                    window.Resources["Accent"] = FindResource("Accent");
                     input.SetResourceReference(TextBox.BorderBrushProperty, "Accent");
                     input.ToolTip = "Applied";
                     Changed();
@@ -227,6 +280,12 @@ public partial class BrowserWindow
         }
 
         search.TextChanged += (_, _) => Render();
+        navigation.SelectionChanged += (_, _) =>
+        {
+            if (search.Text.Length > 0) search.Clear();
+            else Render();
+            scroll.ScrollToTop();
+        };
         Render();
         window.Show();
     }
