@@ -1,0 +1,24 @@
+using System.Windows;
+
+namespace Luxi;
+
+public partial class App : Application
+{
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (SystemParameters.HighContrast)
+        {
+            Resources["Surface"] = SystemColors.WindowBrush;
+            Resources["Control"] = SystemColors.ControlBrush;
+            Resources["Ink"] = SystemColors.WindowTextBrush;
+            Resources["Muted"] = SystemColors.WindowTextBrush;
+            Resources["Accent"] = SystemColors.HighlightBrush;
+        }
+        var window = new BrowserWindow(false);
+        window.Show();
+        if (e.Args.Length == 1 && Uri.TryCreate(e.Args[0], UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https")
+            window.OpenExternal(uri.AbsoluteUri);
+    }
+}

@@ -1,0 +1,396 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Luxi;
+
+public partial class BrowserWindow
+{
+    private sealed class DownloadEntry(string file, CoreWebView2DownloadOperation operation)
+    {
+        public string File { get; } = file;
+        public CoreWebView2DownloadOperation? Operation { get; set; } = operation;
+        public CoreWebView2DownloadState State { get; set; } = CoreWebView2DownloadState.InProgress;
+        public long Bytes { get; set; }
+        public ulong? Total { get; set; }
+    }
+
+    private readonly List<DownloadEntry> downloads = [];
+
+    private ResourceMode EffectiveMode(BrowserTab tab)
+    {
+        if (tab.Data.Mode != ResourceMode.Default) return tab.Data.Mode;
+        return Uri.TryCreate(tab.Data.Url, UriKind.Absolute, out var uri)
+            && library.SiteModes.TryGetValue(uri.IdnHost, out var mode) ? mode : ResourceMode.Default;
+    }
+
+    private bool IsProtected(BrowserTab tab) => tab.Data.KeepRunning || EffectiveMode(tab) == ResourceMode.Performance;
+    private static bool HasActivity(BrowserTab tab) => tab.Downloads > 0 || tab.View?.CoreWebView2?.IsDocumentPlayingAudio == true;
+
+    private string Describe(BrowserTab tab)
+    {
+        if (tab.Data.Url.Length == 0) return "Speed Dial";
+        var reasons = new List<string>();
+        if (tab.Data.KeepRunning) reasons.Add("Keep running");
+        if (EffectiveMode(tab) == ResourceMode.Performance) reasons.Add("Performance");
+        if (HasActivity(tab)) reasons.Add("Audio or download");
+        if (IsForeground(tab)) reasons.Add("Foreground");
+        string state = tab.State == ViewState.Unloaded ? "Unloaded · reopens on selection" : tab.State.ToString();
+        return reasons.Count == 0 ? state : state + " · " + string.Join(" · ", reasons);
+    }
+
+    private async Task EnsureView(BrowserTab tab)
+    {
+        if (closing || tab.Data.Url.Length == 0 || tab.HeldUnloaded || tab.Failed) return;
+        if (tab.View is not null)
+        {
+            if (tab.State == ViewState.Suspended)
+            {
+                tab.View.CoreWebView2.Resume();
+                tab.State = ViewState.Live;
+                if (tab == focused) SyncAddress();
+            }
+            return;
+        }
+
+        var view = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27), Visibility = Visibility.Hidden };
+        tab.View = view;
+        viewport.Children.Add(view);
+        tab.State = ViewState.Restoring;
+        if (IsForeground(tab)) UpdateHost();
+        try
+        {
+            environment ??= isPrivate
+                ? CoreWebView2Environment.CreateAsync(userDataFolder: profilePath)
+                : ordinaryEnvironment ??= CoreWebView2Environment.CreateAsync(userDataFolder: profilePath);
+            var shared = await environment;
+            if (tab.View != view || closing) return;
+            knownEnvironments.Add(shared);
+            var options = shared.CreateCoreWebView2ControllerOptions();
+            options.IsInPrivateModeEnabled = isPrivate;
+            await view.EnsureCoreWebView2Async(shared, options);
+            if (tab.View != view || closing) return;
+            ConfigureView(tab, view);
+            view.ZoomFactor = Math.Clamp(tab.Data.Zoom, .25, 5);
+            tab.State = ViewState.Live;
+            if (IsForeground(tab)) UpdateHost();
+            if (Uri.TryCreate(tab.Data.Url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                view.CoreWebView2.Navigate(uri.AbsoluteUri);
+            else NavigateTab(tab, "");
+            RefreshTabs();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (tab.View != view || closing) return;
+            if (environment?.IsFaulted == true)
+            {
+                if (ordinaryEnvironment == environment) ordinaryEnvironment = null;
+                environment = null;
+            }
+            tab.Failed = true;
+            DisposeView(tab);
+            if (IsForeground(tab)) UpdateHost();
+            status.Text = "WebView2 could not start. " + ex.Message;
+        }
+    }
+
+    private void ConfigureView(BrowserTab tab, WebView2 view)
+    {
+        var core = view.CoreWebView2;
+        core.Settings.IsWebMessageEnabled = false;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsBuiltInErrorPageEnabled = true;
+        core.Settings.AreDevToolsEnabled = false;
+        core.NavigationStarting += (_, e) =>
+        {
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                e.Cancel = true;
+        };
+        core.SourceChanged += (_, _) =>
+        {
+            if (Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                tab.Data.Url = core.Source;
+            if (tab == focused) SyncAddress();
+            Changed();
+        };
+        core.HistoryChanged += (_, _) => { if (tab == focused) SyncAddress(); };
+        core.DocumentTitleChanged += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(core.DocumentTitle)) tab.Data.Title = core.DocumentTitle;
+            RefreshTabs();
+            Changed();
+        };
+        double restoreScroll = tab.Data.Scroll;
+        core.NavigationCompleted += async (_, e) =>
+        {
+            if (tab.View != view) return;
+            if (tab == focused)
+            {
+                SyncAddress();
+                if (!e.IsSuccess) status.Text = "Page load failed · " + e.WebErrorStatus;
+            }
+            if (!e.IsSuccess) return;
+            if (restoreScroll > 0)
+            {
+                var scroll = restoreScroll;
+                restoreScroll = 0;
+                try { await core.ExecuteScriptAsync("window.scrollTo(0," + JsonSerializer.Serialize(scroll) + ")"); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            }
+            if (!isPrivate && tab.View == view && tab.Data.Url.Length > 0)
+            {
+                library.History.RemoveAll(link => link.Url == tab.Data.Url);
+                library.History.Insert(0, new Link(tab.Data.Title, tab.Data.Url));
+                if (library.History.Count > 800) library.History.RemoveRange(800, library.History.Count - 800);
+                Changed();
+            }
+        };
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                Dispatcher.BeginInvoke(() => { if (!closing) NewTab(uri.AbsoluteUri); });
+        };
+        core.PermissionRequested += (_, e) =>
+        {
+            if (!e.IsUserInitiated) { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; return; }
+            var decision = e.GetDeferral();
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (closing) { e.State = CoreWebView2PermissionState.Deny; return; }
+                    string site = Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) ? uri.IdnHost : e.Uri;
+                    e.State = MessageBox.Show(this, $"Allow {site} to use {e.PermissionKind}?", "Luxi Browser · Site permission",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes
+                        ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                    e.SavesInProfile = !isPrivate;
+                }
+                finally { decision.Complete(); }
+            });
+        };
+        core.ContextMenuRequested += (_, e) =>
+        {
+            if (!e.ContextMenuTarget.HasLinkUri) return;
+            string href = e.ContextMenuTarget.LinkUri;
+            if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
+            var compare = core.Environment.CreateContextMenuItem("Compare in Split View", null, CoreWebView2ContextMenuItemKind.Command);
+            compare.CustomItemSelected += (_, _) => OpenComparison(NewTab(href, false));
+            e.MenuItems.Insert(0, compare);
+        };
+        core.DownloadStarting += (_, e) =>
+        {
+            var operation = e.DownloadOperation;
+            string file = Path.GetFileName(e.ResultFilePath);
+            var destination = new Microsoft.Win32.SaveFileDialog { FileName = file, Title = "Save download" };
+            var deferral = e.GetDeferral();
+            e.Handled = true;
+            tab.Downloads++;
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (closing || destination.ShowDialog(this) != true)
+                    {
+                        e.Cancel = true;
+                        tab.Downloads--;
+                        return;
+                    }
+                    e.ResultFilePath = destination.FileName;
+                    if (downloads.Count >= 100)
+                    {
+                        int completed = downloads.FindLastIndex(item => item.Operation is null);
+                        if (completed >= 0) downloads.RemoveAt(completed);
+                    }
+                    var entry = new DownloadEntry(file, operation);
+                    downloads.Insert(0, entry);
+                    operation.StateChanged += DownloadStateChanged;
+                    void DownloadStateChanged(object? sender, object args)
+                    {
+                        if (operation.State == CoreWebView2DownloadState.InProgress) return;
+                        operation.StateChanged -= DownloadStateChanged;
+                        entry.State = operation.State;
+                        entry.Bytes = operation.BytesReceived;
+                        entry.Total = operation.TotalBytesToReceive;
+                        entry.Operation = null;
+                        tab.Downloads = Math.Max(0, tab.Downloads - 1);
+                        status.Text = file + " · " + operation.State;
+                    }
+                    status.Text = "Downloading " + file;
+                }
+                finally { deferral.Complete(); }
+            });
+        };
+        core.ContainsFullScreenElementChanged += (_, _) =>
+        {
+            if (!IsForeground(tab)) return;
+            if (core.ContainsFullScreenElement && !fullscreen)
+            {
+                fullscreenFromPage = true;
+                ToggleFullscreen();
+            }
+            else if (!core.ContainsFullScreenElement && fullscreenFromPage)
+            {
+                fullscreenFromPage = false;
+                ToggleFullscreen();
+            }
+        };
+        core.IsDocumentPlayingAudioChanged += (_, _) => { if (tab == focused) SyncAddress(); };
+        core.ProcessFailed += (_, e) =>
+        {
+            if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (tab.View != view || closing) return;
+                tab.Failed = true;
+                DisposeView(tab);
+                if (IsForeground(tab)) UpdateHost();
+                RefreshTabs();
+            });
+        };
+        view.GotKeyboardFocus += (_, _) => FocusTab(tab);
+        view.ZoomFactorChanged += (_, _) => { tab.Data.Zoom = view.ZoomFactor; Changed(); };
+    }
+
+    private void DisposeView(BrowserTab tab)
+    {
+        var view = tab.View;
+        tab.View = null;
+        tab.State = ViewState.Unloaded;
+        if (view is null) return;
+        viewport.Children.Remove(view);
+        view.Dispose();
+    }
+
+    private bool Eligible(BrowserTab tab) => !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab);
+
+    private async Task Sweep()
+    {
+        if (sweeping || closing) return;
+        sweeping = true;
+        try
+        {
+            var now = DateTime.UtcNow;
+            int idle = Math.Clamp(preferences.IdleSeconds, 5, 3600);
+            int cap = Math.Clamp(preferences.LiveCap, 1, 20);
+            bool changed = false;
+            var candidates = tabs.Where(t => t.State is ViewState.Live or ViewState.Suspended && Eligible(t))
+                .OrderBy(t => EffectiveMode(t) == ResourceMode.MemorySaver ? 0 : 1).ThenBy(t => t.LastActive).ToArray();
+            int ordinaryCount = tabs.Count(t => t.View is not null && !IsProtected(t) && !HasActivity(t));
+            foreach (var tab in tabs.Where(t => t.State == ViewState.Live && t.View?.CoreWebView2 is not null))
+            {
+                var core = tab.View!.CoreWebView2;
+                core.MemoryUsageTargetLevel = !IsForeground(tab) && EffectiveMode(tab) == ResourceMode.MemorySaver
+                    ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+            }
+            foreach (var tab in candidates)
+            {
+                if (closing) break;
+                var view = tab.View;
+                if (view?.CoreWebView2 is not { } core || !Eligible(tab)) continue;
+                int threshold = EffectiveMode(tab) == ResourceMode.MemorySaver ? Math.Max(5, idle / 3) : idle;
+                bool overCap = ordinaryCount > cap;
+                if (tab.State == ViewState.Suspended && (overCap || (preferences.LowMemory && now - tab.LastActive > TimeSpan.FromSeconds(threshold * 2))))
+                {
+                    await RememberScroll(tab, view);
+                    if (tab.View == view && Eligible(tab) && !closing)
+                    {
+                        DisposeView(tab);
+                        ordinaryCount--;
+                        changed = true;
+                    }
+                    continue;
+                }
+                if (tab.State != ViewState.Live || (!overCap && now - tab.LastActive < TimeSpan.FromSeconds(threshold))) continue;
+                await RememberScroll(tab, view);
+                if (tab.View != view || !Eligible(tab) || closing) continue;
+                view.Visibility = Visibility.Hidden;
+                bool suspended = await core.TrySuspendAsync();
+                if (tab.View != view || !suspended) continue;
+                if (Eligible(tab))
+                {
+                    tab.State = ViewState.Suspended;
+                    changed = true;
+                }
+                else core.Resume();
+            }
+            if (changed) { RefreshTabs(); Changed(); }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Debug.WriteLine(ex);
+        }
+        finally { sweeping = false; }
+    }
+
+    private static async Task RememberScroll(BrowserTab tab, WebView2 view)
+    {
+        if (tab.State != ViewState.Live) return;
+        try
+        {
+            var value = await view.ExecuteScriptAsync("window.scrollY").WaitAsync(TimeSpan.FromSeconds(1));
+            if (double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out double offset) && tab.View == view)
+                tab.Data.Scroll = Math.Max(0, offset);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+    }
+
+    private async void ManualUnload(BrowserTab tab)
+    {
+        if (IsProtected(tab) || HasActivity(tab))
+        {
+            if (MessageBox.Show(this, "Unloading will stop this page’s background work, playback, or downloads. Unload it?",
+                "Luxi Browser · Unload tab", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        }
+        tab.HeldUnloaded = true;
+        var view = tab.View;
+        if (view is not null) await RememberScroll(tab, view);
+        if (!tab.HeldUnloaded || tab.View != view) return;
+        DisposeView(tab);
+        if (IsForeground(tab)) UpdateHost();
+        RefreshTabs();
+        Changed();
+    }
+
+    private void OpenComparison(BrowserTab tab)
+    {
+        if (active == tab || tab.Data.Workspace != workspace) return;
+        comparison = tab;
+        focused = tab;
+        tab.HeldUnloaded = tab.Failed = false;
+        UpdateHost();
+        RefreshTabs();
+        _ = EnsureView(tab);
+    }
+
+    private void CloseComparison()
+    {
+        comparison = null;
+        focused = active;
+        UpdateHost();
+        RefreshTabs();
+    }
+
+    private void ToggleFullscreen()
+    {
+        fullscreen = !fullscreen;
+        if (fullscreen)
+        {
+            previousWindowState = WindowState;
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            WindowState = previousWindowState;
+            fullscreenFromPage = false;
+        }
+        chrome.Visibility = status.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        RebuildLayout();
+    }
+}
