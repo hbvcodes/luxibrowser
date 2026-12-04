@@ -1,4 +1,8 @@
-# Luxi Beta 0.0.3
+# Luxi Beta 0.0.4
+
+The in-place updater now waits for the installed browser to close. It handles Luxi exiting while the update helper starts.
+
+## Included from 0.0.3
 
 The in-place updater now verifies files using .NET SHA-256 directly and starts its helper with the Windows PowerShell module paths. This fixes an update error when Luxi was started from PowerShell 7.
 

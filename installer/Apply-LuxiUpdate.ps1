@@ -3,7 +3,6 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^[A-Fa-f0-9]{64}$')] [string] $Sha256,
     [Parameter(Mandatory)] [version] $Version,
     [Parameter(Mandatory)] [string] $InstallDirectory,
-    [int] $WaitForProcessId,
     [switch] $NoRestart
 )
 
@@ -47,6 +46,20 @@ function Get-LuxiFileSha256([string] $Path) {
     finally { $file.Dispose() }
 }
 
+function Wait-ForLuxiToClose {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (Get-Process -Name 'LuxiBrowser' -ErrorAction SilentlyContinue |
+        Where-Object {
+            $path = $_.Path
+            $path -and [string]::Equals([IO.Path]::GetFullPath($path), $browser, [StringComparison]::OrdinalIgnoreCase)
+        }) {
+        if ($clock.Elapsed.TotalSeconds -ge 60) {
+            throw 'Close the other Luxi windows and try the update again.'
+        }
+        Start-Sleep -Milliseconds 200
+    }
+}
+
 try {
     if (![IO.File]::Exists($browser) -or ![IO.File]::Exists((Join-Path $root 'LuxiBrowser.dll')) -or
         ([IO.File]::GetAttributes($root) -band [IO.FileAttributes]::ReparsePoint)) {
@@ -55,13 +68,7 @@ try {
     Assert-LocalPath $browser
     $lock = [Threading.Mutex]::new($false, 'LuxiBrowser.Updating.E076C3AC', [ref] $lockCreated)
     if (!$lockCreated) { throw 'Another Luxi update is already running.' }
-    if ($WaitForProcessId -gt 0 -and (Get-Process -Id $WaitForProcessId -ErrorAction SilentlyContinue)) {
-        Wait-Process -Id $WaitForProcessId -Timeout 60 -ErrorAction Stop
-    }
-    if (Get-Process -Name 'LuxiBrowser' -ErrorAction SilentlyContinue |
-        Where-Object { [string]::Equals($_.Path, $browser, [StringComparison]::OrdinalIgnoreCase) }) {
-        throw 'Close the other Luxi windows and try the update again.'
-    }
+    Wait-ForLuxiToClose
 
     $oldVersion = [version] [Diagnostics.FileVersionInfo]::GetVersionInfo($browser).FileVersion
     $targetVersion = [version]::new($Version.Major, $Version.Minor, $Version.Build, 0)

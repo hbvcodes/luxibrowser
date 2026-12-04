@@ -77,8 +77,7 @@ public partial class App : Application
         start.Environment.Remove("PSModulePath");
         foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-Bundle", patch.Package, "-Sha256", patch.Sha256,
-            "-Version", patch.Version.ToString(3), "-InstallDirectory", AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
-            "-WaitForProcessId", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+            "-Version", patch.Version.ToString(3), "-InstallDirectory", AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar) })
             start.ArgumentList.Add(argument);
         Process.Start(start)?.Dispose();
     }
