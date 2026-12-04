@@ -30,9 +30,13 @@ public sealed class BrowserTab(TabRecord record)
     public int Downloads { get; set; }
     public bool HeldUnloaded { get; set; }
     public bool Failed { get; set; }
+    internal bool RecordNextNavigation { get; set; }
 }
 
-public sealed record Link(string Title, string Url);
+public sealed record Link(string Title, string Url)
+{
+    public bool IsSearch { get; init; }
+}
 public sealed record Snapshot(string Name, List<TabRecord> Tabs);
 public sealed class Preferences
 {
@@ -97,22 +101,27 @@ internal static class BrowserStore
         return new T();
     }
 
-    internal static async Task Write(string name, string json)
+    internal static Task Write(string name, string json, bool keepBackup = true) =>
+        Task.Run(() => WriteAtomic(name, json, keepBackup));
+
+    internal static void WriteAtomic(string name, string json, bool keepBackup)
     {
-        await Task.Run(() =>
+        Directory.CreateDirectory(Root);
+        var destination = Path.Combine(Root, name);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
         {
-            Directory.CreateDirectory(Root);
-            var destination = Path.Combine(Root, name);
-            var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            File.WriteAllText(temporary, json);
+            if (!keepBackup)
             {
-                File.WriteAllText(temporary, json);
-                if (File.Exists(destination))
-                    File.Replace(temporary, destination, destination + ".bak");
-                else
-                    File.Move(temporary, destination);
+                File.Move(temporary, destination, overwrite: true);
+                File.Delete(destination + ".bak");
             }
-            finally { File.Delete(temporary); }
-        });
+            else if (File.Exists(destination))
+                File.Replace(temporary, destination, destination + ".bak");
+            else
+                File.Move(temporary, destination);
+        }
+        finally { File.Delete(temporary); }
     }
 }

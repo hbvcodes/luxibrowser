@@ -10,16 +10,6 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
-    private sealed class DownloadEntry(string file, CoreWebView2DownloadOperation operation)
-    {
-        public string File { get; } = file;
-        public CoreWebView2DownloadOperation? Operation { get; set; } = operation;
-        public CoreWebView2DownloadState State { get; set; } = CoreWebView2DownloadState.InProgress;
-        public long Bytes { get; set; }
-        public ulong? Total { get; set; }
-    }
-
-    private readonly List<DownloadEntry> downloads = [];
 
     private ResourceMode EffectiveMode(BrowserTab tab)
     {
@@ -33,7 +23,7 @@ public partial class BrowserWindow
 
     private string Describe(BrowserTab tab)
     {
-        if (tab.Data.Url.Length == 0) return "Speed Dial";
+        if (InternalPageTitle(tab.Data.Url) is { } title) return title;
         var reasons = new List<string>();
         if (tab.Data.KeepRunning) reasons.Add("Keep running");
         if (EffectiveMode(tab) == ResourceMode.Performance) reasons.Add("Performance");
@@ -45,7 +35,7 @@ public partial class BrowserWindow
 
     private async Task EnsureView(BrowserTab tab)
     {
-        if (closing || tab.Data.Url.Length == 0 || tab.HeldUnloaded || tab.Failed) return;
+        if (closing || InternalPageTitle(tab.Data.Url) is not null || tab.HeldUnloaded || tab.Failed) return;
         if (tab.View is not null)
         {
             if (tab.State == ViewState.Suspended)
@@ -102,10 +92,24 @@ public partial class BrowserWindow
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsBuiltInErrorPageEnabled = true;
         core.Settings.AreDevToolsEnabled = false;
+        bool firstNavigation = true;
+        bool restoring = !tab.RecordNextNavigation;
+        tab.RecordNextNavigation = false;
+        ulong? restoredNavigation = null;
+        ulong? latestNavigation = null;
+        long historyGeneration = searchHistoryGeneration;
         core.NavigationStarting += (_, e) =>
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            {
                 e.Cancel = true;
+                return;
+            }
+            if (latestNavigation == e.NavigationId) return;
+            latestNavigation = e.NavigationId;
+            historyGeneration = searchHistoryGeneration;
+            if (firstNavigation && restoring) restoredNavigation = e.NavigationId;
+            firstNavigation = false;
         };
         core.SourceChanged += (_, _) =>
         {
@@ -138,10 +142,12 @@ public partial class BrowserWindow
                 try { await core.ExecuteScriptAsync("window.scrollTo(0," + JsonSerializer.Serialize(scroll) + ")"); }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
             }
-            if (!isPrivate && tab.View == view && tab.Data.Url.Length > 0)
+            if (!isPrivate && tab.View == view && latestNavigation == e.NavigationId && tab.Data.Url.Length > 0)
             {
+                bool search = IsSearchResult(tab.Data.Url);
+                if (search && (restoredNavigation == e.NavigationId || historyGeneration != searchHistoryGeneration)) return;
                 library.History.RemoveAll(link => link.Url == tab.Data.Url);
-                library.History.Insert(0, new Link(tab.Data.Title, tab.Data.Url));
+                library.History.Insert(0, new Link(tab.Data.Title, tab.Data.Url) { IsSearch = search });
                 if (library.History.Count > 800) library.History.RemoveRange(800, library.History.Count - 800);
                 Changed();
             }
@@ -182,8 +188,7 @@ public partial class BrowserWindow
         core.DownloadStarting += (_, e) =>
         {
             var operation = e.DownloadOperation;
-            string file = Path.GetFileName(e.ResultFilePath);
-            var destination = new Microsoft.Win32.SaveFileDialog { FileName = file, Title = "Save download" };
+            var destination = new Microsoft.Win32.SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), Title = "Save download" };
             var deferral = e.GetDeferral();
             e.Handled = true;
             tab.Downloads++;
@@ -198,23 +203,26 @@ public partial class BrowserWindow
                         return;
                     }
                     e.ResultFilePath = destination.FileName;
-                    if (downloads.Count >= 100)
-                    {
-                        int completed = downloads.FindLastIndex(item => item.Operation is null);
-                        if (completed >= 0) downloads.RemoveAt(completed);
-                    }
-                    var entry = new DownloadEntry(file, operation);
-                    downloads.Insert(0, entry);
+                    string file = Path.GetFileName(destination.FileName);
+                    var entry = new DownloadEntry(new DownloadRecord(Guid.NewGuid(), file, DateTimeOffset.Now,
+                        CoreWebView2DownloadState.Interrupted, operation.BytesReceived, operation.TotalBytesToReceive), operation);
+                    Downloads.Insert(0, entry);
+                    SaveDownload(entry.Record);
                     operation.StateChanged += DownloadStateChanged;
                     void DownloadStateChanged(object? sender, object args)
                     {
                         if (operation.State == CoreWebView2DownloadState.InProgress) return;
                         operation.StateChanged -= DownloadStateChanged;
-                        entry.State = operation.State;
-                        entry.Bytes = operation.BytesReceived;
-                        entry.Total = operation.TotalBytesToReceive;
+                        entry.Record = entry.Record with
+                        {
+                            State = operation.State,
+                            Bytes = operation.BytesReceived,
+                            Total = operation.TotalBytesToReceive
+                        };
                         entry.Operation = null;
                         tab.Downloads = Math.Max(0, tab.Downloads - 1);
+                        SaveDownload(entry.Record);
+                        SendDownloads();
                         status.Text = file + " · " + operation.State;
                     }
                     status.Text = "Downloading " + file;

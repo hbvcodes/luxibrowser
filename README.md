@@ -1,14 +1,16 @@
 # Luxi Browser
 
-Luxi Browser 1.0.1 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Browser 1.1.0 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
-In an ordinary window, open **Browser menu → Extensions**. Choose **Import from Chrome** to copy an installed extension into Luxi, or **Load unpacked** to load a folder in place. Select the version folder containing `manifest.json`. When Chrome uses its default Windows data location, extensions live under `%LOCALAPPDATA%\Google\Chrome\User Data\<profile>\Extensions\<extension-id>\<version>`.
+Open **Browser menu → Extensions Store** or enter `luxi://extensions`. In a regular window, choose **Install Browsec** to download and verify the official Chrome Web Store package. Choose **Open controls** to open Browsec’s popup for connection and location settings. Browsec may ask you to review its terms on first use.
 
-Open the installed extension’s row to enable, disable, remove, or open its declared controls page. Updates require a fresh import. An extension without a stable ID may appear as a separate entry. Direct Chrome Web Store installation and automatic Store updates are unavailable. Luxi’s local test extension successfully routed an HTTP page through a proxy. VPN providers that depend on Chrome’s toolbar, identity, or a provider-specific extension ID may require additional support.
+Use **Manage extensions** to enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. Browser extension support depends on the APIs each extension uses. Automatic Chrome Web Store updates are unavailable. Luxi is outside the published compatibility list for ChatGPT’s browser-control extension.
 
 Luxi includes Speed Dial, bookmarks and history, workspaces, horizontal and vertical tabs, Split View and Quick Compare, downloads, private windows, reader view, a reading list, session snapshots, and keyboard tab search. Middle-click a tab to close it. Press **Ctrl+Shift+P** for the command palette or **Ctrl+Shift+M** for the performance panel.
+
+Open **Downloads** with **Ctrl+J** or at `luxi://downloads`. Luxi keeps regular download history across restarts. **Clear download history** removes finished entries and keeps files and active transfers. In **History** (**Ctrl+H**), use **Clear search history** to remove searches from the list and address bar suggestions.
 
 Open **Help and page map** in the sidebar to find a screen, or read the [Luxi Browser page map](PAGE-MAP.md) for entry points and remaining design work.
 
@@ -27,6 +29,8 @@ Low Memory uses a soft cap of two ordinary views. The selected page and a second
 
 The installer targets x64 Windows 10 build 19041 or later and Windows 11. The build was exercised on Windows 11 x64. The installer includes the .NET desktop runtime and checks for WebView2 Evergreen. If WebView2 is missing, interactive setup offers Microsoft’s download page. Setup installs per user with a Start menu shortcut and an optional desktop shortcut. Profile data lives in `%LOCALAPPDATA%\Luxi Browser` and remains available across reinstalls.
 
+To remove Luxi and its profile, close Luxi and open **Windows Settings → Apps → Installed apps → Luxi Browser → Uninstall**. Choose **Yes** when the uninstaller offers to remove local data to delete the profile, bookmarks, history, settings, cookies, cache and extensions in the same uninstall. Files saved outside Luxi’s data folder stay on disk. Silent uninstall keeps local data.
+
 Build from Windows with the .NET 10 SDK and Inno Setup 6. Open PowerShell in the repository root and run:
 
 ```powershell
@@ -35,5 +39,7 @@ dotnet build -c Release --source https://api.nuget.org/v3/index.json
 ```
 
 Pass `-Dotnet` or `-Iscc` to use non-default tool paths. The packaging script writes `dist/setup.exe` and prints its SHA-256 checksum. The installer is unsigned.
+
+For each release, commit and push the release source to GitHub, tag that commit with the matching `vX.Y.Z` version, and attach the tested `setup.exe` to the GitHub release.
 
 See [benchmarks](BENCHMARKS.md), [release notes](RELEASE.md) and [third-party notices](THIRD-PARTY-NOTICES.md).

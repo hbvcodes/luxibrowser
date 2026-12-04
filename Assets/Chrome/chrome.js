@@ -16,6 +16,7 @@ const reader = byId('reader-view');
 const suggestions = byId('address-suggestions');
 const dropdowns = ['workspace-menu', 'browser-menu', 'tab-context-menu', 'address-suggestions'];
 let state = null;
+let renderedDownloads = '';
 let actions = null;
 let menuGeneration = 0;
 let activeMenu = null;
@@ -157,7 +158,7 @@ function renderTabs(model) {
     select.setAttribute('role', 'tab');
     select.setAttribute('aria-selected', String(tab.active));
     select.dataset.tab = tab.id;
-    select.append(icon(tab.pinned ? 'push_pin' : tab.url ? 'language' : 'apps'));
+    select.append(icon(tab.pinned ? 'push_pin' : tab.url.startsWith('luxi://') ? 'apps' : tab.url ? 'language' : 'apps'));
     const title = document.createElement('span');
     title.className = 'truncate';
     title.textContent = tab.title;
@@ -274,6 +275,26 @@ function render(model) {
   else delete dial.dataset.split;
   const width = model.dialPane === 'right' ? 1 - model.splitRatio : model.splitRatio;
   dial.style.setProperty('--pane-width', 'calc(' + width * 100 + '% - 3px)');
+  const store = byId('extensions-store');
+  show(store, model.extensionStore && !model.fullscreen && !visible(reader));
+  if (model.storePane) store.dataset.split = model.storePane;
+  else delete store.dataset.split;
+  const storeWidth = model.storePane === 'right' ? 1 - model.splitRatio : model.splitRatio;
+  store.style.setProperty('--pane-width', 'calc(' + storeWidth * 100 + '% - 3px)');
+  const browsec = byId('browsec-button');
+  browsec.textContent = ({ installed: 'Open controls', disabled: 'Enable Browsec', busy: 'Working…' })[model.browsecState] || 'Install Browsec';
+  browsec.disabled = model.privateWindow || model.browsecState === 'busy';
+  store.querySelector('[data-command=store-manage]').disabled = model.privateWindow;
+  show(byId('store-private-note'), model.privateWindow);
+  byId('browsec-store-status').textContent = model.browsecStatus;
+  if (model.extensionStore && !old?.extensionStore) send('store-refresh');
+  const downloads = byId('downloads-view');
+  show(downloads, model.downloadsPage && !model.fullscreen && !visible(reader));
+  if (model.downloadsPane) downloads.dataset.split = model.downloadsPane;
+  else delete downloads.dataset.split;
+  const downloadWidth = model.downloadsPane === 'right' ? 1 - model.splitRatio : model.splitRatio;
+  downloads.style.setProperty('--pane-width', 'calc(' + downloadWidth * 100 + '% - 3px)');
+  if (model.downloadsPage && !old?.downloadsPage) send('downloads-refresh');
   show(byId('page-placeholder'), model.failed);
   byId('status-msg').textContent = model.status;
   if (!old || old.address !== model.address) address.value = model.address || 'luxi://speed-dial';
@@ -359,12 +380,15 @@ function hidePanel(notify = false) {
 host.addEventListener('message', e => {
   const message = e.data;
   if (message.type === 'state') render(message.data);
+  if (message.type === 'downloads') renderDownloads(message.items);
   if (message.type === 'panel') displayActions(message.data);
   if (message.type === 'closed') hidePanel();
   if (message.type === 'reader') {
     byId('reader-title').textContent = message.title;
     byId('reader-copy').textContent = message.text;
     show(byId('view-speed-dial'), false);
+    show(byId('extensions-store'), false);
+    show(byId('downloads-view'), false);
     show(reader, true);
     reader.scrollTop = 0;
     scheduleLayout();
@@ -415,6 +439,33 @@ host.addEventListener('message', e => {
   }
 });
 
+function renderDownloads(items) {
+  const key = JSON.stringify(items);
+  if (key === renderedDownloads) return;
+  renderedDownloads = key;
+  show(byId('downloads-empty'), items.length === 0);
+  byId('downloads-clear').disabled = !items.some(item => !item.running);
+  const rows = document.createDocumentFragment();
+  for (const item of items) {
+    const row = document.createElement('li');
+    row.className = 'liquid-glass-strong rounded-panel download-item';
+    const label = document.createElement('div');
+    const file = document.createElement('p');
+    file.textContent = item.file;
+    const detail = document.createElement('small');
+    detail.textContent = item.detail + ' · ' + item.date;
+    label.append(file, detail);
+    row.append(label);
+    if (item.running) row.append(button('Cancel', () => send('downloads-cancel', item.id), 'store-button'));
+    rows.append(row);
+  }
+  byId('downloads-list').replaceChildren(rows);
+}
+
+setInterval(() => {
+  if (!document.hidden && visible(byId('downloads-view'))) send('downloads-refresh');
+}, 1000);
+
 document.addEventListener('click', e => {
   const trigger = e.target.closest('[data-command],[data-menu],[data-panel]');
   if (trigger) {
@@ -434,7 +485,6 @@ for (const input of [address, search]) input.form.addEventListener('submit', e =
   const candidate = input === address && suggestionIndex >= 0 ? suggestions.children[suggestionIndex] : null;
   if (candidate) { candidate.click(); return; }
   const value = input.value.trim();
-  if (value === 'luxi://speed-dial') return;
   closeMenus();
   if (input === search) input.value = '';
   send(input === search ? 'dial-navigate' : 'navigate', value);
@@ -490,6 +540,8 @@ let wideReader = true;
 function closeReader() {
   show(reader, false);
   if (state) show(byId('view-speed-dial'), state.speedDial && !state.fullscreen);
+  if (state) show(byId('extensions-store'), state.extensionStore && !state.fullscreen);
+  if (state) show(byId('downloads-view'), state.downloadsPage && !state.fullscreen);
   scheduleLayout();
 }
 function adjustReader(change) {

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -134,10 +136,17 @@ public partial class BrowserWindow
                 rows.Add(new("Memory", preferences.LowMemory ? "Low Memory" : "Balanced", () => ShowChromeSettings("memory")));
                 rows.Add(new("Startup and search", preferences.SearchUrl == Preferences.GoogleSearch ? "Google" : "Custom search", () => ShowChromeSettings("startup")));
                 rows.Add(new("Import and export", "", () => ShowChromeSettings("export")));
+                rows.Add(new("Uninstall Luxi Browser", "Open Windows Installed apps to remove Luxi and its local data", OpenInstalledApps));
                 rows.Add(new("Extensions", "Load or manage unpacked extensions", ShowExtensions));
                 break;
         }
         DisplayChromePanel(section, rows);
+    }
+
+    private void OpenInstalledApps()
+    {
+        try { Process.Start(new ProcessStartInfo("ms-settings:appsfeatures") { UseShellExecute = true }); }
+        catch (Win32Exception) { status.Text = "Open Settings → Apps → Installed apps in Windows and select Luxi Browser."; }
     }
 
     private void ImportChromeSettings()

@@ -11,7 +11,7 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
-    private readonly Dictionary<string, Window> extensionWindows = new();
+    private readonly Dictionary<string, (Window Window, WebView2CompositionControl View)> extensionWindows = new();
     private bool managingExtensions;
 
     private sealed record ExtensionManifest(string Name, string? PopupPage, string? OptionsPage, IReadOnlyList<string> Permissions, bool CanChangeProxy);
@@ -77,6 +77,9 @@ public partial class BrowserWindow
                 .Select(extension => (extension.Id, extension.Name, extension.IsEnabled)).ToArray();
         });
         if (closing) return;
+        SetBrowsecState(extensions.Where(extension => extension.Id == BrowsecPackage.Id)
+            .Select(extension => (bool?)extension.IsEnabled).FirstOrDefault());
+        ScheduleChromeState();
         var rows = ExtensionImportRows();
         rows.AddRange(extensions.OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(extension => new ActionRow(extension.Name, extension.IsEnabled ? "Enabled" : "Disabled",
@@ -167,7 +170,7 @@ public partial class BrowserWindow
             return;
         }
 
-        if (change != "enable" && extensionWindows.TryGetValue(id, out var window)) window.Close();
+        if (change != "enable" && extensionWindows.TryGetValue(id, out var controls)) controls.Window.Close();
         await WithExtensionProfile(async profile =>
         {
             var installed = await profile.GetBrowserExtensionsAsync();
@@ -263,16 +266,22 @@ public partial class BrowserWindow
     private static bool IsExtensionPage(string address, string id) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == "chrome-extension" && uri.Host == id;
 
-    private void OpenExtensionWindow(string id, string name, string path) => RunExtensionAction(async () =>
+    private void OpenExtensionWindow(string id, string name, string path) =>
+        RunExtensionAction(() => OpenExtensionControls(id, name, path));
+
+    private async Task OpenExtensionControls(string id, string name, string path)
     {
-        if (extensionWindows.TryGetValue(id, out var opened))
-        {
-            opened.Activate();
-            return;
-        }
         if (!Uri.TryCreate(new Uri("chrome-extension://" + id + "/"), path, out var address) ||
             !IsExtensionPage(address.AbsoluteUri, id))
             throw new InvalidOperationException("The extension does not declare a local controls page.");
+
+        if (extensionWindows.TryGetValue(id, out var opened))
+        {
+            if (opened.View.CoreWebView2 is { } openedCore && openedCore.Source != address.AbsoluteUri)
+                openedCore.Navigate(address.AbsoluteUri);
+            opened.Window.Activate();
+            return;
+        }
 
         var shared = await GetEnvironment();
         if (closing) return;
@@ -285,7 +294,7 @@ public partial class BrowserWindow
             extensionWindows.Remove(id);
             view.Dispose();
         };
-        extensionWindows[id] = window;
+        extensionWindows[id] = (window, view);
         window.Show();
         try
         {
@@ -328,7 +337,7 @@ public partial class BrowserWindow
             if (!closed) window.Close();
             throw;
         }
-    });
+    }
 
     private void OpenExternalExtensionLink(string address)
     {

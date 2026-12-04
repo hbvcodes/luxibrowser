@@ -1,0 +1,121 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+
+namespace Luxi;
+
+public partial class BrowserWindow
+{
+    private const string DownloadsUrl = "luxi://downloads";
+    private const string DownloadHistoryFile = "downloads.json";
+    private static readonly string DownloadsLockName = "LuxiBrowser.DownloadHistory." +
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(BrowserStore.Root).ToUpperInvariant())));
+    private static readonly Lazy<List<DownloadEntry>> ordinaryDownloads = new(() =>
+        BrowserStore.Read<List<DownloadRecord>>(DownloadHistoryFile).Select(record => new DownloadEntry(record)).ToList());
+    private static Task downloadWrite = Task.CompletedTask;
+    private readonly List<DownloadEntry> privateDownloads = [];
+    private List<DownloadEntry> Downloads => isPrivate ? privateDownloads : ordinaryDownloads.Value;
+    private bool DownloadsVisible => IsDownloadsTab(active) || IsDownloadsTab(comparison);
+
+    private sealed record DownloadRecord(Guid Id, string File, DateTimeOffset Started, CoreWebView2DownloadState State, long Bytes, ulong? Total);
+    private sealed class DownloadEntry(DownloadRecord record, CoreWebView2DownloadOperation? operation = null)
+    {
+        internal DownloadRecord Record { get; set; } = record;
+        internal CoreWebView2DownloadOperation? Operation { get; set; } = operation;
+    }
+
+    private static bool IsDownloadsTab(BrowserTab? tab) => tab?.Data.Url == DownloadsUrl;
+
+    private void ShowDownloads()
+    {
+        if (htmlChrome)
+        {
+            var tab = tabs.FirstOrDefault(tab => IsDownloadsTab(tab) && tab.Data.Workspace == workspace);
+            if (tab is null) NewTab(DownloadsUrl);
+            else SelectTab(tab);
+            return;
+        }
+
+        var rows = Downloads.Select(entry => new ActionRow(entry.Record.File,
+            DescribeDownload(entry), () => { })).ToList();
+        rows.Insert(0, new("Clear download history", "", ClearDownloadHistory));
+        ShowActions("Downloads", rows);
+    }
+
+    private void SendDownloads()
+    {
+        if (!DownloadsVisible) return;
+        SendChrome(new { type = "downloads", items = Downloads.Select(entry => new
+        {
+            id = entry.Record.Id,
+            file = entry.Record.File,
+            date = entry.Record.Started.ToLocalTime().ToString("g"),
+            detail = DescribeDownload(entry),
+            running = entry.Operation is not null
+        }) });
+    }
+
+    private static string DescribeDownload(DownloadEntry entry)
+    {
+        var operation = entry.Operation;
+        var record = entry.Record;
+        long bytes = operation?.BytesReceived ?? record.Bytes;
+        ulong? total = operation?.TotalBytesToReceive ?? record.Total;
+        string progress = total is > 0 ? (bytes / (double)total.Value).ToString("P0") : $"{bytes:N0} bytes";
+        string state = operation is not null ? "Downloading" : record.State.ToString();
+        return state + " · " + progress;
+    }
+
+    private void ClearDownloadHistory()
+    {
+        if (!Downloads.Any(entry => entry.Operation is null)) return;
+        if (!ConfirmHistoryDeletion("Clear download history?", "This removes finished downloads from the list. Files and active downloads are kept.")) return;
+        var removed = Downloads.Where(entry => entry.Operation is null).Select(entry => entry.Record.Id).ToHashSet();
+        Downloads.RemoveAll(entry => entry.Operation is null);
+        SaveDownloads(records => records.RemoveAll(record => removed.Contains(record.Id)));
+        SendDownloads();
+    }
+
+    private void CancelDownload(Guid id) =>
+        Downloads.FirstOrDefault(entry => entry.Record.Id == id)?.Operation?.Cancel();
+
+    private void SaveDownload(DownloadRecord record) => SaveDownloads(records =>
+    {
+        int index = records.FindIndex(item => item.Id == record.Id);
+        if (index >= 0) records[index] = record;
+        else records.Insert(0, record);
+    });
+
+    private void SaveDownloads(Action<List<DownloadRecord>> update)
+    {
+        if (isPrivate) return;
+        downloadWrite = WriteDownloads(downloadWrite, update);
+    }
+
+    private async Task WriteDownloads(Task pending, Action<List<DownloadRecord>> update)
+    {
+        await pending;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var writeLock = new Mutex(false, DownloadsLockName);
+                try { writeLock.WaitOne(); }
+                catch (AbandonedMutexException) { }
+                try
+                {
+                    var records = BrowserStore.Read<List<DownloadRecord>>(DownloadHistoryFile);
+                    update(records);
+                    BrowserStore.WriteAtomic(DownloadHistoryFile, JsonSerializer.Serialize(records, BrowserStore.Json), keepBackup: false);
+                }
+                finally { writeLock.ReleaseMutex(); }
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!closing) status.Text = "Luxi could not save download history. " + ex.Message;
+        }
+    }
+}

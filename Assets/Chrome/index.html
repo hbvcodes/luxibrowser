@@ -269,6 +269,7 @@
                 <span>Extensions</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
               </button>
+              <button type="button" data-command="extensions-store" class="mini-row">Extensions Store</button>
             </div>
           </div>
         </div>
@@ -410,6 +411,40 @@
               </div>
             </div>
 
+          </div>
+        </section>
+
+        <section id="extensions-store" class="hidden flex-1 min-h-0 overflow-y-auto px-8 py-6">
+          <div class="store-content">
+            <div class="store-heading">
+              <h1>Extensions Store</h1>
+              <button type="button" class="store-button" data-command="store-manage">Manage extensions</button>
+            </div>
+            <p id="store-private-note" class="hidden mini-note">Open a regular Luxi window to install or manage extensions.</p>
+            <div class="store-cards">
+              <article class="liquid-glass-strong rounded-panel store-card">
+                <h2>Browsec VPN</h2>
+                <p>Route Luxi’s browsing traffic through Browsec. Open its controls to start the VPN and choose a location.</p>
+                <button type="button" id="browsec-button" class="store-button store-primary" data-command="store-browsec">Install Browsec</button>
+              </article>
+              <article class="liquid-glass-strong rounded-panel store-card">
+                <h2>ChatGPT browser control</h2>
+                <p>OpenAI’s extension can work with tabs in supported browsers. Luxi is currently unsupported.</p>
+                <button type="button" class="store-button" data-command="store-chatgpt-help">See supported browsers</button>
+              </article>
+            </div>
+            <p id="browsec-store-status" class="mini-note" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section id="downloads-view" class="hidden flex-1 min-h-0 overflow-y-auto px-8 py-6">
+          <div class="store-content">
+            <div class="store-heading">
+              <h1>Downloads</h1>
+              <button type="button" id="downloads-clear" class="store-button" data-command="downloads-clear" disabled>Clear download history</button>
+            </div>
+            <p id="downloads-empty" class="mini-note">No downloads yet.</p>
+            <ul id="downloads-list"></ul>
           </div>
         </section>
 

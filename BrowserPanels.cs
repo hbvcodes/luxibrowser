@@ -195,6 +195,7 @@ public partial class BrowserWindow
         menu.Items.Add(Item("Bookmarks", () => ShowLibrary("Bookmarks")));
         menu.Items.Add(Item("History", () => ShowLibrary("History"), "Ctrl+H"));
         menu.Items.Add(Item("Downloads", ShowDownloads, "Ctrl+J"));
+        menu.Items.Add(Item("Extensions Store", OpenExtensionStore));
         menu.Items.Add(Item("Reading list", () => ShowLibrary("Reading list")));
         menu.Items.Add(Item("Reader view", ReaderView));
         menu.Items.Add(Item("Find in page", FindInPage, "Ctrl+F"));
@@ -454,6 +455,7 @@ public partial class BrowserWindow
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
             new("Downloads", "Ctrl+J", ShowDownloads),
             new("Find in page", "Ctrl+F", FindInPage), new("Performance", "Ctrl+Shift+M", ShowPerformance),
+            new("Extensions Store", "Browse extensions for Luxi", OpenExtensionStore),
             new("Extensions", "Load or manage unpacked browser extensions", ShowExtensions),
             new("Workspaces", "", ShowWorkspaces), new("Appearance settings", "", () => ShowSettings("appearance")),
             new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup")),
@@ -475,6 +477,8 @@ public partial class BrowserWindow
                 NewTab(link.Url);
             })).ToList();
         if (name == "Bookmarks" && !isPrivate) rows.Insert(0, new("Add shortcut", "", AddShortcut));
+        if (name == "History" && !isPrivate && library.History.Any(IsSearchHistoryEntry))
+            rows.Insert(0, new("Clear search history", "", ClearSearchHistory));
         if (name == "Reading list" && !isPrivate) rows.Insert(0, new("Save current page", "", SaveReading));
         ShowActions(name, rows);
     }
@@ -613,77 +617,6 @@ public partial class BrowserWindow
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or System.Runtime.InteropServices.COMException)
         { status.Text = "Reader view is unavailable for this page."; }
-    }
-
-    private void ShowDownloads()
-    {
-        if (htmlChrome)
-        {
-            if (chromePanel?.Title == "Downloads") { CloseChromePanel(); return; }
-            var updates = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            void Refresh()
-            {
-                var entries = downloads.Select(entry =>
-                {
-                    var operation = entry.Operation;
-                    var bytes = operation?.BytesReceived ?? entry.Bytes;
-                    var total = operation?.TotalBytesToReceive ?? entry.Total;
-                    string progress = total is > 0 ? (bytes / (double)total.Value).ToString("P0") : $"{bytes:N0} bytes";
-                    return new ActionRow(entry.File, entry.State + " · " + progress, () => { });
-                }).ToList();
-                entries.AddRange(downloads.Where(entry => entry.Operation is not null)
-                    .Select(entry => new ActionRow("Cancel " + entry.File, "", () => entry.Operation?.Cancel())));
-                DisplayChromePanel("Downloads", entries, live: true, empty: "No downloads in this window.");
-            }
-            updates.Tick += (_, _) => Refresh();
-            Refresh();
-            chromePanelClosed = updates.Stop;
-            updates.Start();
-            return;
-        }
-        var stack = new StackPanel { Margin = new Thickness(13) };
-        var scroll = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        void Update()
-        {
-            stack.Children.Clear();
-            if (downloads.Count == 0) stack.Children.Add(new TextBlock { Text = "No downloads in this window." });
-            foreach (var entry in downloads)
-            {
-                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var operation = entry.Operation;
-                if (operation is not null)
-                {
-                    var cancel = MakeButton("Cancel", operation.Cancel);
-                    DockPanel.SetDock(cancel, Dock.Right);
-                    row.Children.Add(cancel);
-                }
-                long bytes = operation?.BytesReceived ?? entry.Bytes;
-                ulong? total = operation?.TotalBytesToReceive ?? entry.Total;
-                string progress = total is > 0 ? (bytes / (double)total.Value).ToString("P0") : $"{bytes:N0} bytes";
-                var file = new StackPanel();
-                file.Children.Add(new TextBlock { Text = entry.File, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                var state = new TextBlock { Text = entry.State + " · " + progress, FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
-                state.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                file.Children.Add(state);
-                if (operation is not null && total is > 0)
-                {
-                    var bar = new ProgressBar { Height = 4, Maximum = 1, Value = Math.Clamp(bytes / (double)total.Value, 0, 1), Margin = new Thickness(0, 8, 0, 0) };
-                    bar.SetResourceReference(ForegroundProperty, "Accent");
-                    System.Windows.Automation.AutomationProperties.SetName(bar, entry.File + " download progress");
-                    file.Children.Add(bar);
-                }
-                row.Children.Add(file);
-                var item = new Border { Child = row, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 0, 7) };
-                item.SetResourceReference(Border.BorderBrushProperty, "Line");
-                item.SetResourceReference(Border.BackgroundProperty, "Field");
-                stack.Children.Add(item);
-            }
-        }
-        timer.Tick += (_, _) => Update();
-        if (!ShowFeaturePanel("Downloads", scroll, timer.Stop)) return;
-        Update();
-        timer.Start();
     }
 
     private void ShowMedia()

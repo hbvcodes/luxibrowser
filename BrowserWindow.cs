@@ -41,7 +41,8 @@ public partial class BrowserWindow : Window
     private readonly DispatcherTimer suggestionsDelay = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private readonly Popup suggestions = new() { StaysOpen = false, Placement = PlacementMode.Bottom };
     private readonly ListBox suggestionList = new() { MaxHeight = 250 };
-    private readonly SemaphoreSlim writes = new(1);
+    private static readonly SemaphoreSlim writes = new(1);
+    private static readonly Lazy<LibraryData> ordinaryLibrary = new(() => BrowserStore.Read<LibraryData>("library.json"));
     private readonly string profilePath;
     private readonly HashSet<CoreWebView2Environment> knownEnvironments = [];
     private Task<CoreWebView2Environment>? environment;
@@ -67,12 +68,12 @@ public partial class BrowserWindow : Window
     {
         this.isPrivate = isPrivate;
         preferences = BrowserStore.Read<Preferences>("settings.json");
-        library = isPrivate ? new() : BrowserStore.Read<LibraryData>("library.json");
+        library = isPrivate ? new() : ordinaryLibrary.Value;
         var session = isPrivate || !preferences.RestoreSession ? new SessionData() : BrowserStore.Read<SessionData>("session.json");
         workspaces = session.Workspaces.Count == 0 ? ["Main"] : session.Workspaces;
         workspace = workspaces.Contains(session.Workspace) ? session.Workspace : workspaces[0];
         tabs.AddRange(session.Tabs.Select(record => new BrowserTab(record)));
-        profilePath = isPrivate ? Path.Combine(Path.GetTempPath(), "LuxiPrivate", Guid.NewGuid().ToString("N"))
+        profilePath = isPrivate ? Path.Combine(BrowserStore.Root, "Private", Guid.NewGuid().ToString("N"))
             : Path.Combine(BrowserStore.Root, "WebView2");
 
         Title = isPrivate ? "Luxi Browser · Private" : "Luxi Browser";
@@ -171,6 +172,7 @@ public partial class BrowserWindow : Window
             suggestionsDelay.Stop();
             await Save();
             foreach (var tab in tabs.ToArray()) DisposeView(tab);
+            if (!isPrivate) await downloadWrite;
             chromeView?.Dispose();
             canClose = true;
             if (isPrivate) await Task.Run(CleanPrivateProfile);
@@ -410,7 +412,10 @@ public partial class BrowserWindow : Window
 
     private BrowserTab NewTab(string url = "", bool foreground = true)
     {
-        var tab = new BrowserTab(new TabRecord { Workspace = workspace, Url = url, Title = url.Length == 0 ? "Speed Dial" : url });
+        var tab = new BrowserTab(new TabRecord { Workspace = workspace, Url = url, Title = InternalPageTitle(url) ?? url })
+        {
+            RecordNextNavigation = true
+        };
         tabs.Add(tab);
         if (foreground) SelectTab(tab);
         else RefreshTabs();
@@ -514,7 +519,7 @@ public partial class BrowserWindow : Window
     private void Mount(BrowserTab? tab, int column)
     {
         if (tab is null) return;
-        if (htmlChrome && tab.Data.Url.Length == 0) return;
+        if (htmlChrome && InternalPageTitle(tab.Data.Url) is not null) return;
         if (htmlChrome && comparison is null && (tab.View is null || tab.State == ViewState.Restoring)) return;
         FrameworkElement pane;
         if (tab.View is not null && tab.State != ViewState.Restoring)
@@ -525,6 +530,18 @@ public partial class BrowserWindow : Window
             pane = new Border { IsHitTestVisible = false };
         }
         else if (tab.Data.Url.Length == 0) pane = SpeedDial();
+        else if (IsDownloadsTab(tab)) pane = MakeButton("Show download history", ShowDownloads);
+        else if (IsStoreTab(tab))
+        {
+            var store = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            store.Children.Add(new TextBlock { Text = "Extensions Store", FontSize = 20 });
+            if (!isPrivate)
+            {
+                store.Children.Add(MakeButton("Install or open Browsec VPN", UseBrowsec));
+                store.Children.Add(MakeButton("Manage extensions", ShowExtensions));
+            }
+            pane = store;
+        }
         else
         {
             var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -585,6 +602,12 @@ public partial class BrowserWindow : Window
     {
         input = input.Trim();
         if (input.Length == 0) return "";
+        if (input.Equals("luxi://speed-dial", StringComparison.OrdinalIgnoreCase) ||
+            input.Equals("luxi://speed-dial/", StringComparison.OrdinalIgnoreCase)) return "";
+        if (input.Equals(ExtensionStoreUrl, StringComparison.OrdinalIgnoreCase) ||
+            input.Equals(ExtensionStoreUrl + "/", StringComparison.OrdinalIgnoreCase)) return ExtensionStoreUrl;
+        if (input.Equals(DownloadsUrl, StringComparison.OrdinalIgnoreCase) ||
+            input.Equals(DownloadsUrl + "/", StringComparison.OrdinalIgnoreCase)) return DownloadsUrl;
         if (Uri.TryCreate(input, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             return uri.AbsoluteUri;
         if (input.Contains("://")) return null;
@@ -603,9 +626,9 @@ public partial class BrowserWindow : Window
         tab.Data.Url = url;
         tab.Data.Scroll = 0;
         tab.HeldUnloaded = tab.Failed = false;
-        if (url.Length == 0)
+        if (InternalPageTitle(url) is { } title)
         {
-            tab.Data.Title = "Speed Dial";
+            tab.Data.Title = title;
             DisposeView(tab);
         }
         else if (tab.View?.CoreWebView2 is { } core)
@@ -614,7 +637,11 @@ public partial class BrowserWindow : Window
             tab.State = ViewState.Live;
             core.Navigate(url);
         }
-        else _ = EnsureView(tab);
+        else
+        {
+            tab.RecordNextNavigation = true;
+            _ = EnsureView(tab);
+        }
         UpdateHost();
         RefreshTabs();
         Changed();
@@ -666,7 +693,7 @@ public partial class BrowserWindow : Window
         autosave.Start();
     }
 
-    private async Task Save()
+    private async Task Save(bool redactLibraryBackup = false)
     {
         if (isPrivate) return;
         await writes.WaitAsync();
@@ -681,7 +708,7 @@ public partial class BrowserWindow : Window
             string libraryJson = JsonSerializer.Serialize(library, BrowserStore.Json);
             string settingsJson = JsonSerializer.Serialize(preferences, BrowserStore.Json);
             await BrowserStore.Write("session.json", sessionJson);
-            await BrowserStore.Write("library.json", libraryJson);
+            await BrowserStore.Write("library.json", libraryJson, keepBackup: !redactLibraryBackup);
             await BrowserStore.Write("settings.json", settingsJson);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -178,6 +178,11 @@ public partial class BrowserWindow
             address = url, privateWindow = isPrivate, fullscreen,
             speedDial = active is null || active.Data.Url.Length == 0 || comparison?.Data.Url.Length == 0,
             dialPane = comparison is null ? "" : active?.Data.Url.Length == 0 ? "left" : "right",
+            extensionStore = IsStoreVisible,
+            storePane = comparison is null ? "" : IsStoreTab(active) ? "left" : "right",
+            browsecState, browsecStatus,
+            downloadsPage = DownloadsVisible,
+            downloadsPane = comparison is null ? "" : IsDownloadsTab(active) ? "left" : "right",
             splitRatio,
             failed = comparison is null && (active?.Failed == true || active?.HeldUnloaded == true),
             status = status.Text ?? "", google = preferences.SearchUrl == Preferences.GoogleSearch,
@@ -241,6 +246,19 @@ public partial class BrowserWindow
                     break;
                 case "new-workspace": AddWorkspace(); break;
                 case "panel": OpenChromePanel(value.GetString()); break;
+                case "extensions-store": OpenExtensionStore(); break;
+                case "store-refresh": if (IsStoreVisible) RefreshExtensionStore(); break;
+                case "store-browsec": if (IsStoreVisible) UseBrowsec(); break;
+                case "downloads-refresh": SendDownloads(); break;
+                case "downloads-clear": if (DownloadsVisible) ClearDownloadHistory(); break;
+                case "downloads-cancel":
+                    if (DownloadsVisible && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out Guid download))
+                        CancelDownload(download);
+                    break;
+                case "store-manage": if (IsStoreVisible) ShowExtensions(); break;
+                case "store-chatgpt-help":
+                    if (IsStoreVisible) NewTab("https://learn.chatgpt.com/docs/chrome-extension");
+                    break;
                 case "navigate": if (value.GetString() is { Length: <= 8192 } input) Navigate(input); break;
                 case "dial-navigate":
                     if (value.GetString() is { Length: <= 8192 } dialInput)

@@ -1,11 +1,11 @@
-#define LuxiVersion "1.0.1"
+#define LuxiVersion "1.1.0"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}
 AppName=Luxi Browser
 AppVersion={#LuxiVersion}
 AppVerName=Luxi Browser {#LuxiVersion}
-VersionInfoVersion=1.0.1.0
+VersionInfoVersion={#LuxiVersion}
 DefaultDirName={localappdata}\Programs\Luxi Browser
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
@@ -16,6 +16,7 @@ OutputBaseFilename=setup
 SetupIconFile=..\Assets\Luxi.ico
 UninstallDisplayIcon={app}\LuxiBrowser.exe
 CloseApplications=yes
+AppMutex=LuxiBrowser.Running.E076C3AC
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -37,6 +38,36 @@ Filename: "{app}\LuxiBrowser.exe"; Description: "Launch Luxi Browser"; Flags: no
 [Code]
 const
   RuntimeKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+var
+  RemoveLocalData: Boolean;
+
+function RemoveDataDirectory(const DataPath: String): Boolean;
+begin
+  Result := not DirExists(DataPath) or DelTree(DataPath, True, True, True);
+  if not Result then Log('Could not fully remove Luxi data directory: ' + DataPath);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ProfileRemoved, PrivateRemoved: Boolean;
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveLocalData := not UninstallSilent and
+      (SuppressibleMsgBox(
+        'Also permanently remove all local Luxi Browser data?' + #13#10 + #13#10 +
+        'This removes profiles, bookmarks, history, extensions, saved sign-ins, cookies, settings and cache. ' +
+        'Files saved outside Luxi''s data folder are kept.',
+        mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES)
+  else if (CurUninstallStep = usPostUninstall) and RemoveLocalData then
+  begin
+    ProfileRemoved := RemoveDataDirectory(ExpandConstant('{localappdata}\Luxi Browser'));
+    PrivateRemoved := RemoveDataDirectory(ExpandConstant('{localappdata}\Temp\LuxiPrivate'));
+    if not (ProfileRemoved and PrivateRemoved) then
+      SuppressibleMsgBox('Some Luxi Browser data could not be removed. See the uninstall log for details.',
+        mbError, MB_OK, IDOK);
+  end;
+end;
 
 function RuntimeAtRoot(Root: Integer): Boolean;
 var

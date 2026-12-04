@@ -4,9 +4,12 @@ namespace Luxi;
 
 public partial class App : Application
 {
+    private Mutex? running;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        running = new Mutex(false, "LuxiBrowser.Running.E076C3AC");
         if (SystemParameters.HighContrast)
         {
             Resources["Surface"] = SystemColors.WindowBrush;
@@ -24,5 +27,11 @@ public partial class App : Application
         if (e.Args.Length == 1 && Uri.TryCreate(e.Args[0], UriKind.Absolute, out var uri)
             && uri.Scheme is "http" or "https")
             window.OpenExternal(uri.AbsoluteUri);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        running?.Dispose();
+        base.OnExit(e);
     }
 }
