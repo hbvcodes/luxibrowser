@@ -392,7 +392,7 @@ host.addEventListener('message', e => {
     const rows = message.items.map(item => selectRow(item.name, item.enabled ? '' : 'Disabled', () => {
       closeMenus();
       send('toolbar-extension-open', item.id);
-    }, 'extension'));
+    }));
     byId('toolbar-extension-items').replaceChildren(...rows);
     scheduleLayout();
   }

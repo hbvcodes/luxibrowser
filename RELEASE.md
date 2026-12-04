@@ -1,4 +1,4 @@
-# Luxi Beta 0.0.7
+# Luxi Beta 0.0.8
 
 The toolbar’s puzzle-piece button lists your installed extensions. Their controls open in a compact popup within the Luxi window.
 

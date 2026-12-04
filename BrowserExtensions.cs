@@ -126,7 +126,7 @@ public partial class BrowserWindow
         if (extension is null || closing) return;
         var manifest = ReadExtensionManifest(folder);
         if (extension.Enabled && (manifest.PopupPage ?? manifest.SidebarPage ?? manifest.OptionsPage) is { } path)
-            await OpenExtensionControls(id, extension.Name, path);
+            await OpenExtensionControls(id, extension.Name, path, sizeToContent: path == manifest.PopupPage);
         else
             ShowExtensionDetails(id, extension.Name, extension.Enabled);
     });
@@ -181,12 +181,14 @@ public partial class BrowserWindow
         var rows = new List<ActionRow>();
         string? entry = null;
         string? sidebar = null;
+        bool sizeToContent = false;
         if (enabled && library.ExtensionFolders.TryGetValue(id, out string? folder))
         {
             try
             {
                 var manifest = ReadExtensionManifest(folder);
                 entry = manifest.PopupPage ?? manifest.OptionsPage;
+                sizeToContent = manifest.PopupPage is not null;
                 sidebar = manifest.SidebarPage;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
@@ -197,7 +199,7 @@ public partial class BrowserWindow
             rows.Add(new("Open extension sidebar", "",
                 () => RunExtensionAction(() => OpenExtensionControls(id, name, sidebar))));
         if (entry is not null && entry != sidebar)
-            rows.Add(new("Open extension controls", "", () => RunExtensionAction(() => OpenExtensionControls(id, name, entry))));
+            rows.Add(new("Open extension controls", "", () => RunExtensionAction(() => OpenExtensionControls(id, name, entry, sizeToContent))));
         rows.Add(new(enabled ? "Disable extension" : "Enable extension", "",
             () => ChangeExtension(id, name, enabled ? "disable" : "enable")));
         rows.Add(new("Remove extension", "", () => ChangeExtension(id, name, "remove")));
@@ -360,17 +362,17 @@ public partial class BrowserWindow
     {
         if (extensionPopup is not { } popup || extensionLayer is not { ActualWidth: > 16, ActualHeight: > 16 } layer) return;
         const double gap = 8;
-        double width = Math.Min(392, layer.ActualWidth - 2 * gap);
+        double width = Math.Min(popup.MaxWidth, layer.ActualWidth - 2 * gap);
         double right = extensionAnchor.IsEmpty ? layer.ActualWidth - gap : extensionAnchor.Right;
         double top = extensionAnchor.IsEmpty ? Math.Max(gap, chromeBounds.Y) : extensionAnchor.Bottom + gap;
         top = Math.Clamp(top, gap, Math.Max(gap, layer.ActualHeight - 164));
         popup.Width = width;
-        popup.Height = Math.Min(500, Math.Max(1, layer.ActualHeight - top - gap));
+        popup.Height = Math.Min(popup.MaxHeight, Math.Max(1, layer.ActualHeight - top - gap));
         Canvas.SetLeft(popup, Math.Clamp(right - width, gap, Math.Max(gap, layer.ActualWidth - width - gap)));
         Canvas.SetTop(popup, top);
     }
 
-    private async Task OpenExtensionControls(string id, string name, string path)
+    private async Task OpenExtensionControls(string id, string name, string path, bool sizeToContent = false)
     {
         if (!Uri.TryCreate(new Uri("chrome-extension://" + id + "/"), path, out var address) ||
             !IsExtensionPage(address.AbsoluteUri, id))
@@ -381,7 +383,7 @@ public partial class BrowserWindow
         CloseChromePanel();
         var shared = await GetEnvironment();
         if (closing) return;
-        var view = new WebView2CompositionControl();
+        var view = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.White };
         var popup = new Border
         {
             Background = ColorBrush("#161619"),
@@ -389,6 +391,8 @@ public partial class BrowserWindow
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(5),
+            MaxWidth = 438,
+            MaxHeight = 500,
             Child = view
         };
         AutomationProperties.SetName(popup, name);
@@ -427,13 +431,14 @@ public partial class BrowserWindow
                 }
                 else OpenExternalExtensionLink(e.Uri);
             };
-            core.NavigationCompleted += (_, e) =>
+            core.NavigationCompleted += async (_, e) =>
             {
                 if (!e.IsSuccess && extensionPopup == popup)
                 {
                     CloseExtensionPopup();
                     status.Text = name + " · Controls could not load";
                 }
+                else if (sizeToContent && extensionPopup == popup) await FitExtensionPopup(core, popup);
             };
             core.Navigate(address.AbsoluteUri);
             view.Focus();
@@ -443,6 +448,30 @@ public partial class BrowserWindow
             if (extensionPopup == popup) CloseExtensionPopup();
             throw;
         }
+    }
+
+    private async Task FitExtensionPopup(CoreWebView2 core, Border popup)
+    {
+        try
+        {
+            string json = await core.ExecuteScriptAsync("""
+                (() => {
+                  if (!document.body) return null;
+                  const bounds = Array.from(document.body.children, child => child.getBoundingClientRect())
+                    .filter(rect => rect.width > 0 && rect.height > 0);
+                  const height = bounds.length ? Math.max(...bounds.map(rect => rect.bottom)) : document.body.scrollHeight;
+                  return [Math.max(document.body.scrollWidth, document.documentElement.scrollWidth), height];
+                })()
+                """);
+            using var dimensions = JsonDocument.Parse(json);
+            if (extensionPopup != popup || dimensions.RootElement is not { ValueKind: JsonValueKind.Array } array ||
+                array.GetArrayLength() != 2 || !array[0].TryGetDouble(out double width) ||
+                !array[1].TryGetDouble(out double height) || !double.IsFinite(width) || !double.IsFinite(height)) return;
+            popup.MaxWidth = Math.Clamp(width + 12, 300, 480);
+            popup.MaxHeight = Math.Clamp(height + 22, 180, 500);
+            PositionExtensionPopup();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException or JsonException) { }
     }
 
     private void OpenExternalExtensionLink(string address)

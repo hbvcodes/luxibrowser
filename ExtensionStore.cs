@@ -92,7 +92,7 @@ public partial class BrowserWindow
     private void ShowStoreImportResult(string message)
     {
         storeImportStatus = message;
-        status.Text = message;
+        if (!IsStoreVisible) status.Text = message;
         ScheduleChromeState();
     }
 
