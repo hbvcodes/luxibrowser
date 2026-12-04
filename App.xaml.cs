@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 
 namespace Luxi;
@@ -7,11 +8,19 @@ namespace Luxi;
 public partial class App : Application
 {
     private Mutex? running;
-    internal string? UpdateInstaller { get; set; }
+    private const string UpdatingMutex = "LuxiBrowser.Updating.E076C3AC";
+    internal ReleaseUpdates.StagedUpdate? PendingUpdate { get; set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (Mutex.TryOpenExisting(UpdatingMutex, out var updater))
+        {
+            updater.Dispose();
+            MessageBox.Show("Luxi is applying an update. It will reopen when the update is ready.", "Luxi updates");
+            Shutdown();
+            return;
+        }
         running = new Mutex(false, "LuxiBrowser.Running.E076C3AC");
         if (SystemParameters.HighContrast)
         {
@@ -35,15 +44,40 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         running?.Dispose();
-        if (UpdateInstaller is { } installer)
+        if (PendingUpdate is { } patch)
         {
-            try { Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true }); }
-            catch (Win32Exception ex)
+            try { StartUpdateHelper(patch); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
             {
-                MessageBox.Show("Luxi could not open the update installer. " + ex.Message, "Luxi updates",
+                MessageBox.Show("Luxi could not start the in-place update. " + ex.Message, "Luxi updates",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
         base.OnExit(e);
+    }
+
+    private static void StartUpdateHelper(ReleaseUpdates.StagedUpdate patch)
+    {
+        string folder = Path.GetDirectoryName(patch.Package)!;
+        string script = Path.Combine(folder, "Apply-LuxiUpdate.ps1");
+        using (var source = typeof(App).Assembly.GetManifestResourceStream("Luxi.ApplyUpdate.ps1")
+            ?? throw new IOException("The in-place update helper is missing."))
+        using (var destination = File.Create(script))
+            source.CopyTo(destination);
+
+        string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
+        var start = new ProcessStartInfo(powershell)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = folder
+        };
+        foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", script, "-Bundle", patch.Package, "-Sha256", patch.Sha256,
+            "-Version", patch.Version.ToString(3), "-InstallDirectory", AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),
+            "-WaitForProcessId", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture) })
+            start.ArgumentList.Add(argument);
+        Process.Start(start)?.Dispose();
     }
 }

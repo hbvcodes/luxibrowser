@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -11,11 +10,13 @@ namespace Luxi;
 internal static class ReleaseUpdates
 {
     private const string Repository = "hbvcodes/luxibrowser";
-    private const long MaxInstallerSize = 200 * 1024 * 1024;
+    private const string PackageName = "luxi-update-win-x64.zip";
+    private const long MaxPackageSize = 200 * 1024 * 1024;
     private static readonly HttpClient Client = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     internal static Version CurrentVersion => typeof(App).Assembly.GetName().Version!;
-    internal sealed record Update(Version Version, Uri Installer, long Size, byte[] Digest);
+    internal sealed record Update(Version Version, Uri Package, long Size, byte[] Digest);
+    internal sealed record StagedUpdate(string Package, Version Version, string Sha256);
     private sealed record Release(
         [property: JsonPropertyName("tag_name")] string Tag, bool Draft, bool Prerelease, Asset[] Assets);
     private sealed record Asset(string Name, long Size, string State, string? Digest,
@@ -37,27 +38,27 @@ internal static class ReleaseUpdates
             throw new InvalidDataException("GitHub did not return a supported stable Luxi release.");
         if (new Version(version.Major, version.Minor, version.Build, 0) <= installed) return null;
 
-        var asset = release.Assets?.FirstOrDefault(item => item.Name == "setup.exe" && item.State == "uploaded");
-        string expected = $"https://github.com/{Repository}/releases/download/{tag}/setup.exe";
+        var asset = release.Assets?.FirstOrDefault(item => item.Name == PackageName && item.State == "uploaded");
+        string expected = $"https://github.com/{Repository}/releases/download/{tag}/{PackageName}";
         var digest = asset?.Digest;
-        if (asset is null || asset.Size is <= 0 or > MaxInstallerSize || asset.DownloadUrl != expected ||
+        if (asset is null || asset.Size is <= 0 or > MaxPackageSize || asset.DownloadUrl != expected ||
             digest is not { Length: 71 } || !digest.StartsWith("sha256:", StringComparison.Ordinal))
-            throw new InvalidDataException("The GitHub release lacks a verified Luxi installer.");
+            throw new InvalidDataException("The GitHub release lacks a verified in-place update package.");
         return new Update(version, new Uri(expected), asset.Size, Convert.FromHexString(digest[7..]));
     }
 
-    internal static async Task<string> Download(Update update, IProgress<int> progress)
+    internal static async Task<StagedUpdate> Download(Update update, IProgress<int> progress)
     {
         string folder = Path.Combine(BrowserStore.Root, "Updates", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, "LuxiUpdate.exe");
+        string file = Path.Combine(folder, PackageName);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(25));
         try
         {
-            using var response = await Client.GetAsync(update.Installer, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            using var response = await Client.GetAsync(update.Package, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long length && length != update.Size)
-                throw new InvalidDataException("The installer size differs from the GitHub release.");
+                throw new InvalidDataException("The update package size differs from the GitHub release.");
             await using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
             await using var destination = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -67,15 +68,15 @@ internal static class ReleaseUpdates
             while (await source.ReadAsync(buffer.AsMemory(), timeout.Token) is int read && read > 0)
             {
                 bytes += read;
-                if (bytes > update.Size) throw new InvalidDataException("The installer exceeded the GitHub release size.");
+                if (bytes > update.Size) throw new InvalidDataException("The update package exceeded the GitHub release size.");
                 hash.AppendData(buffer, 0, read);
                 await destination.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
                 int percent = (int)(100 * bytes / update.Size);
                 if (percent != reported) progress.Report(reported = percent);
             }
             if (bytes != update.Size || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), update.Digest))
-                throw new InvalidDataException("The installer did not match the SHA-256 checksum on GitHub.");
-            return file;
+                throw new InvalidDataException("The update package did not match the SHA-256 checksum on GitHub.");
+            return new StagedUpdate(file, update.Version, Convert.ToHexString(update.Digest));
         }
         catch
         {
@@ -130,9 +131,9 @@ public partial class BrowserWindow
             {
                 if (!closing) status.Text = $"Downloading Luxi {update.Version} · {percent}%";
             });
-            string installer = await ReleaseUpdates.Download(update, progress);
-            if (!closing) ShowUpdatePanel([new("Close Luxi and install", "", () => InstallUpdate(installer))],
-                $"Luxi {update.Version} is ready. Open Luxi windows will close and the installer will open.");
+            var patch = await ReleaseUpdates.Download(update, progress);
+            if (!closing) ShowUpdatePanel([new("Restart to update", "", () => ApplyUpdate(patch))],
+                $"Luxi {update.Version} is ready. Luxi will restart after updating this installation.");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -142,10 +143,10 @@ public partial class BrowserWindow
         finally { updatingRelease = false; }
     }
 
-    private void InstallUpdate(string installer)
+    private void ApplyUpdate(ReleaseUpdates.StagedUpdate patch)
     {
         if (Application.Current is not App app) return;
-        app.UpdateInstaller = installer;
+        app.PendingUpdate = patch;
         foreach (var window in app.Windows.OfType<BrowserWindow>().ToArray()) window.Close();
     }
 }

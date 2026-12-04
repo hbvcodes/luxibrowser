@@ -1,6 +1,6 @@
 # Luxi Browser
 
-Luxi Browser 1.1.1 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Browser 1.1.2 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
@@ -12,7 +12,7 @@ Luxi includes Speed Dial, bookmarks and history, workspaces, horizontal and vert
 
 Open **Downloads** with **Ctrl+J** or at `luxi://downloads`. Luxi keeps regular download history across restarts. **Clear download history** removes finished entries and keeps files and active transfers. In **History** (**Ctrl+H**), use **Clear search history** for past searches or **Clear browsing history** for all page visits and searches. Bookmarks, downloads, cookies and saved sign-ins are kept.
 
-Use **Browser menu → Check for updates** to check GitHub Releases. When an update is available, choose **Download update** and then **Close Luxi and install**. Luxi downloads the installer inside the app, verifies the SHA-256 digest from GitHub and opens Windows setup once its windows close.
+Use **Browser menu → Check for updates** to check GitHub Releases. Choose **Download update**, then **Restart to update**. Luxi verifies the patch, replaces the changed files in the existing installation and reopens itself. The browser keeps its current profile and shortcuts. Builds through 1.1.1 need a one-time bootstrap to gain this updater.
 
 Open **Help and page map** in the sidebar to find a screen, or read the [Luxi Browser page map](PAGE-MAP.md) for entry points and remaining design work.
 
@@ -40,8 +40,8 @@ dotnet build -c Release --source https://api.nuget.org/v3/index.json
 ./build.ps1
 ```
 
-Pass `-Dotnet` or `-Iscc` to use non-default tool paths. The packaging script writes `dist/setup.exe` and prints its SHA-256 checksum. The installer is unsigned.
+Pass `-Dotnet` or `-Iscc` to use non-default tool paths. The packaging script writes `dist/setup.exe`, `dist/luxi-update-win-x64.zip`, and their SHA-256 checksums. The installer is unsigned. Use `-PatchOnly` for a patch release and `-IncludeRuntimeInUpdate` when changing the bundled .NET runtime.
 
-For each release, commit and push the release source to GitHub, tag that commit with the matching `vX.Y.Z` version, and attach the tested `setup.exe` to the GitHub release.
+For each release, commit and push the release source to GitHub, tag that commit with the matching `vX.Y.Z` version, and attach the tested `luxi-update-win-x64.zip` to the GitHub release. For a fresh-install release, also attach the tested `setup.exe`.
 
 See [benchmarks](BENCHMARKS.md), [release notes](RELEASE.md) and [third-party notices](THIRD-PARTY-NOTICES.md).

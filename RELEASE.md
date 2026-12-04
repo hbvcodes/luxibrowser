@@ -1,8 +1,11 @@
-# Luxi Browser 1.1.1
+# Luxi Browser 1.1.2
+
+Luxi now applies updates directly to the existing installation. **Check for updates → Download update → Restart to update** downloads a GitHub release patch, verifies its SHA-256 digest, replaces changed files, and restarts Luxi. The existing browsing profile and shortcuts carry over. Builds through 1.1.1 need a one-time bootstrap to gain the in-place updater.
+
+## Included from 1.1.1
 
 - Use **History → Clear browsing history** to remove all page visits and searches. **Clear search history** remains available for searches only. Restoring old tabs no longer adds their existing URLs back to Luxi’s History.
 - Luxi prepares its first website view during startup and keeps recently used background tabs from being unloaded immediately when the live-view limit is exceeded.
-- **Check for updates** in the browser menu checks the latest GitHub release, downloads and verifies the installer, and opens setup after Luxi closes.
 
 ## Included from 1.1.0
 
