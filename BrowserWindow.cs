@@ -541,9 +541,10 @@ public partial class BrowserWindow : Window
         {
             var store = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             store.Children.Add(new TextBlock { Text = "Extensions Store", FontSize = 20 });
+            store.Children.Add(MakeButton("Browse Chrome Web Store", BrowseChromeWebStore));
             if (!isPrivate)
             {
-                store.Children.Add(MakeButton("Install or open Browsec VPN", UseBrowsec));
+                store.Children.Add(MakeButton("Add extension", ImportStoreExtension));
                 store.Children.Add(MakeButton("Manage extensions", ShowExtensions));
             }
             pane = store;

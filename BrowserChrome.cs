@@ -182,7 +182,6 @@ public partial class BrowserWindow
             dialPane = comparison is null ? "" : active?.Data.Url.Length == 0 ? "left" : "right",
             extensionStore = IsStoreVisible,
             storePane = comparison is null ? "" : IsStoreTab(active) ? "left" : "right",
-            browsecState, browsecStatus,
             storeImportStatus, storeImportBusy,
             storeListing = !isPrivate && CurrentStoreListing is not null,
             storeListingInstalled = CurrentStoreListing is { } id && library.ExtensionFolders.ContainsKey(id),
@@ -252,9 +251,6 @@ public partial class BrowserWindow
                 case "new-workspace": AddWorkspace(); break;
                 case "panel": OpenChromePanel(value.GetString()); break;
                 case "extensions-store": OpenExtensionStore(); break;
-                case "store-refresh": if (IsStoreVisible) RefreshExtensionStore(); break;
-                case "store-browsec": if (IsStoreVisible) UseBrowsec(); break;
-                case "store-chatgpt-preview": if (IsStoreVisible) ShowChatGptPreview(); break;
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
                 case "store-current": UseCurrentStoreListing(); break;
@@ -265,9 +261,6 @@ public partial class BrowserWindow
                         CancelDownload(download);
                     break;
                 case "store-manage": if (IsStoreVisible) ShowExtensions(); break;
-                case "store-chatgpt-help":
-                    if (IsStoreVisible) OpenChatGptGuide();
-                    break;
                 case "navigate": if (value.GetString() is { Length: <= 8192 } input) Navigate(input); break;
                 case "dial-navigate":
                     if (value.GetString() is { Length: <= 8192 } dialInput)
@@ -337,7 +330,6 @@ public partial class BrowserWindow
             case "history": ShowLibrary("History"); break;
             case "downloads": ShowDownloads(); break;
             case "performance": ShowPerformance(); break;
-            case "extensions": ShowExtensions(); break;
             case "updates": CheckForUpdates(); break;
             case "credentials": ShowCredentials(); break;
             case "settings":

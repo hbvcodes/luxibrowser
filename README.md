@@ -1,16 +1,12 @@
 # Luxi Browser
 
-Luxi Beta 0.0.5 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.0.6 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
-Open **Browser menu → Extensions Store** or enter `luxi://extensions`. On a Chrome Web Store listing, use **Add to Luxi** beside the address bar. You can also paste a listing link or extension ID into the Extensions Store. Luxi verifies the Chrome Web Store and developer signatures before asking you to review the extension’s permissions.
+Open **Browser menu → Extensions** or enter `luxi://extensions`. Use **Add extension** with a Chrome Web Store link or ID, or **Add to Luxi** on a listing. Luxi verifies the package signatures and asks for permission to install.
 
-Choose **Install Browsec** in the store and **Open controls** for its connection and location settings. Browsec may ask you to review its terms on first use.
-
-Use **Manage extensions** to open controls, enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. WebView2 compatibility depends on the browser APIs each extension uses. Automatic Chrome Web Store updates are unavailable.
-
-Choose **ChatGPT extension → Try extension panel** to install the signed OpenAI extension and open its panel in Luxi. The sign-in screen loads in WebView2. Signed-in functionality and tab control are unverified in Luxi. For control from the ChatGPT desktop app, see [OpenAI’s supported browsers](https://learn.chatgpt.com/docs/chrome-extension).
+Use **Manage extensions** to open controls or sidebars, enable, disable, or remove an extension. You can also import from Chrome or load an unpacked folder. Compatibility depends on the APIs each extension needs.
 
 ## Passwords and passkeys
 
@@ -41,7 +37,7 @@ The installer targets x64 Windows 10 build 19041 or later and Windows 11. The bu
 
 To remove Luxi and its profile, close Luxi and open **Windows Settings → Apps → Installed apps → Luxi Browser → Uninstall**. Choose **Yes** when the uninstaller offers to remove local data to delete the profile, bookmarks, history, settings, cookies, cache and extensions in the same uninstall. Files saved outside Luxi’s data folder stay on disk. Silent uninstall keeps local data.
 
-Build from Windows with the .NET 10 SDK and Inno Setup 6. Open PowerShell in the repository root and run:
+Build from Windows with the .NET 10 SDK and Inno Setup 6.7. Open PowerShell in the repository root and run:
 
 ```powershell
 dotnet build -c Release --source https://api.nuget.org/v3/index.json

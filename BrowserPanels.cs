@@ -195,7 +195,7 @@ public partial class BrowserWindow
         menu.Items.Add(Item("Bookmarks", () => ShowLibrary("Bookmarks")));
         menu.Items.Add(Item("History", () => ShowLibrary("History"), "Ctrl+H"));
         menu.Items.Add(Item("Downloads", ShowDownloads, "Ctrl+J"));
-        menu.Items.Add(Item("Extensions Store", OpenExtensionStore));
+        menu.Items.Add(Item("Extensions", OpenExtensionStore));
         menu.Items.Add(Item("Reading list", () => ShowLibrary("Reading list")));
         menu.Items.Add(Item("Reader view", ReaderView));
         menu.Items.Add(Item("Find in page", FindInPage, "Ctrl+F"));
@@ -458,8 +458,7 @@ public partial class BrowserWindow
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
             new("Downloads", "Ctrl+J", ShowDownloads),
             new("Find in page", "Ctrl+F", FindInPage), new("Performance", "Ctrl+Shift+M", ShowPerformance),
-            new("Extensions Store", "Browse extensions for Luxi", OpenExtensionStore),
-            new("Extensions", "Load or manage unpacked browser extensions", ShowExtensions),
+            new("Extensions", "", OpenExtensionStore),
             new("Passwords and passkeys", "", ShowCredentials),
             new("Workspaces", "", ShowWorkspaces), new("Appearance settings", "", () => ShowSettings("appearance")),
             new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup")),

@@ -266,11 +266,10 @@
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">settings</span>Settings</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
               </button>
-              <button type="button" data-panel="extensions" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+              <button type="button" data-command="extensions-store" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
                 <span>Extensions</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
               </button>
-              <button type="button" data-command="extensions-store" class="mini-row">Extensions Store</button>
               <button type="button" data-panel="credentials" class="mini-row">Passwords and passkeys</button>
               <button type="button" data-panel="updates" class="mini-row">Check for updates</button>
             </div>
@@ -420,35 +419,14 @@
         <section id="extensions-store" class="hidden flex-1 min-h-0 overflow-y-auto px-8 py-6">
           <div class="store-content">
             <div class="store-heading">
-              <h1>Extensions Store</h1>
-              <button type="button" class="store-button" data-command="store-manage">Manage extensions</button>
+              <h1>Extensions</h1>
             </div>
-            <p id="store-private-note" class="hidden mini-note">Open a regular Luxi window to install or manage extensions.</p>
-            <div class="store-cards">
-              <article class="liquid-glass-strong rounded-panel store-card">
-                <h2>Chrome Web Store</h2>
-                <p>Open an extension listing and choose Add to Luxi in the toolbar, or paste its link here.</p>
-                <div class="store-actions">
-                  <button type="button" class="store-button store-primary" data-command="store-browse">Browse store</button>
-                  <button type="button" id="store-import" class="store-button" data-command="store-import">Paste a listing link</button>
-                </div>
-                <p id="store-import-status" class="mini-note" role="status" aria-live="polite"></p>
-              </article>
-              <article class="liquid-glass-strong rounded-panel store-card">
-                <h2>Browsec VPN</h2>
-                <p>Route Luxi’s browsing traffic through Browsec. Open its controls to start the VPN and choose a location.</p>
-                <button type="button" id="browsec-button" class="store-button store-primary" data-command="store-browsec">Install Browsec</button>
-              </article>
-              <article class="liquid-glass-strong rounded-panel store-card">
-                <h2>ChatGPT extension</h2>
-                <p>Try the official extension panel. Desktop browser control requires a supported browser.</p>
-                <div class="store-actions">
-                  <button type="button" id="chatgpt-preview" class="store-button store-primary" data-command="store-chatgpt-preview">Try extension panel</button>
-                  <button type="button" class="store-button" data-command="store-chatgpt-help">Setup guide</button>
-                </div>
-              </article>
+            <div class="store-actions">
+              <button type="button" id="store-import" class="store-button store-primary" data-command="store-import">Add extension</button>
+              <button type="button" class="store-button" data-command="store-browse">Browse Chrome Web Store</button>
+              <button type="button" id="store-manage" class="store-button" data-command="store-manage">Manage extensions</button>
             </div>
-            <p id="browsec-store-status" class="mini-note" role="status" aria-live="polite"></p>
+            <p id="store-import-status" class="mini-note" role="status" aria-live="polite"></p>
           </div>
         </section>
 

@@ -25,6 +25,12 @@ public partial class BrowserWindow
         new("Load unpacked", "Choose a folder", () => LoadExtension(importFromChrome: false))
     ];
 
+    private void ShowExtensionPanel(string title, IReadOnlyList<ActionRow> rows, string? message = null)
+    {
+        if (htmlChrome) DisplayChromePanel(title, rows, message);
+        else ShowActions(title, rows, message);
+    }
+
     private void ShowExtensions()
     {
         if (isPrivate)
@@ -43,7 +49,7 @@ public partial class BrowserWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or ArgumentException or COMException)
         {
             if (!closing)
-                DisplayChromePanel("Extensions", ExtensionImportRows(), ex.Message);
+                ShowExtensionPanel("Manage extensions", ExtensionImportRows(), ex.Message);
         }
         finally { managingExtensions = false; }
     }
@@ -79,16 +85,12 @@ public partial class BrowserWindow
                 .Select(extension => (extension.Id, extension.Name, extension.IsEnabled)).ToArray();
         });
         if (closing) return;
-        SetBrowsecState(extensions.Where(extension => extension.Id == ChromeStorePackage.BrowsecId)
-            .Select(extension => (bool?)extension.IsEnabled).FirstOrDefault());
         ScheduleChromeState();
         var rows = ExtensionImportRows();
         rows.AddRange(extensions.OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(extension => new ActionRow(extension.Name, extension.IsEnabled ? "Enabled" : "Disabled",
                 () => ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled))));
-        DisplayChromePanel("Extensions", rows, extensions.Length == 0
-            ? "Install a signed Chrome Web Store package or choose a folder containing manifest.json."
-            : "Extensions run in ordinary windows. Compatibility depends on the APIs each extension uses.");
+        ShowExtensionPanel("Manage extensions", rows);
     }
 
     private void LoadExtension(bool importFromChrome) => RunExtensionAction(async () =>
@@ -154,7 +156,7 @@ public partial class BrowserWindow
         }
 
         if (sidebar is not null)
-            rows.Add(new(id == ChromeStorePackage.ChatGptBrowserControlId ? "Open ChatGPT panel" : "Open extension sidebar", "",
+            rows.Add(new("Open extension sidebar", "",
                 () => OpenExtensionWindow(id, name, sidebar)));
         if (entry is not null && entry != sidebar)
             rows.Add(new("Open extension controls", "", () => OpenExtensionWindow(id, name, entry)));
@@ -162,9 +164,7 @@ public partial class BrowserWindow
             () => ChangeExtension(id, name, enabled ? "disable" : "enable")));
         rows.Add(new("Remove extension", "", () => ChangeExtension(id, name, "remove")));
         rows.Add(new("Back to extensions", "", ShowExtensions));
-        string help = enabled ? "Extension enabled." : "Extension disabled.";
-        if (id == ChromeStorePackage.ChatGptBrowserControlId) help += " " + ChatGptPreviewHelp;
-        DisplayChromePanel(name, rows, help);
+        ShowExtensionPanel(name, rows);
     }
 
     private void ChangeExtension(string id, string name, string change) => RunExtensionAction(async () =>

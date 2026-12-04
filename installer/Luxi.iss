@@ -1,11 +1,15 @@
-#define LuxiVersion "0.0.5"
+#define LuxiVersion "0.0.6"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}
 AppName=Luxi Browser
+AppPublisher=Luxi
 AppVersion={#LuxiVersion}-beta
 AppVerName=Luxi Beta {#LuxiVersion}
 VersionInfoVersion={#LuxiVersion}
+VersionInfoDescription=Luxi Browser Setup
+VersionInfoProductName=Luxi Browser
+VersionInfoOriginalFileName=luxibrowsersetup.exe
 DefaultDirName={localappdata}\Programs\Luxi Browser
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
@@ -19,7 +23,9 @@ CloseApplications=yes
 AppMutex=LuxiBrowser.Running.E076C3AC
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dark includetitlebar
+WizardImageFile=LuxiWizardSide.png
+WizardSmallImageFile=LuxiWizardHeader.png
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
@@ -88,9 +94,9 @@ var
 begin
   Result := '';
   if HasRuntime then Exit;
-  Result := 'Install the Microsoft Edge WebView2 Evergreen Runtime and run Luxi Browser setup again.';
+  Result := 'Luxi needs the WebView2 Runtime.';
   if not WizardSilent then
-    if MsgBox(Result + #13#10 + #13#10 + 'Open the official Microsoft download page?', mbConfirmation, MB_YESNO) = IDYES then
+    if MsgBox(Result + #13#10 + 'Open the Microsoft download page?', mbConfirmation, MB_YESNO) = IDYES then
       ShellExec('open', 'https://developer.microsoft.com/microsoft-edge/webview2/', '', '',
         SW_SHOWNORMAL, ewNoWait, ExitCode);
 end;

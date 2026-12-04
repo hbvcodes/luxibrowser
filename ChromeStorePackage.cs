@@ -9,8 +9,6 @@ namespace Luxi;
 
 internal static class ChromeStorePackage
 {
-    internal const string BrowsecId = "omghfjlpggmjjaagoclmmobgdodcjboh";
-    internal const string ChatGptBrowserControlId = "hehggadaopoacecdllhhajmbjkdcmajg";
     internal const string StoreAddress = "https://chromewebstore.google.com/category/extensions";
     private const int MaxPackageSize = 32 * 1024 * 1024;
     private static readonly HttpClient Client = new() { MaxResponseContentBufferSize = MaxPackageSize, Timeout = TimeSpan.FromSeconds(45) };

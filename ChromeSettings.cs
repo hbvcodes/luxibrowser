@@ -138,7 +138,7 @@ public partial class BrowserWindow
                 rows.Add(new("Import and export", "", () => ShowChromeSettings("export")));
                 rows.Add(new("Check for updates", "GitHub Releases", CheckForUpdates));
                 rows.Add(new("Uninstall Luxi Browser", "Open Windows Installed apps to remove Luxi and its local data", OpenInstalledApps));
-                rows.Add(new("Extensions", "Load or manage unpacked extensions", ShowExtensions));
+                rows.Add(new("Extensions", "", OpenExtensionStore));
                 rows.Add(new("Passwords and passkeys", "", ShowCredentials));
                 break;
         }

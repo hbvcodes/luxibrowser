@@ -1,4 +1,9 @@
-# Luxi Beta 0.0.5
+# Luxi Beta 0.0.6
+
+- Luxi setup uses the Luxi name, icon, and dark artwork. Setup mentions the WebView2 Runtime only when that prerequisite is missing.
+- Extensions has three actions for adding, browsing, and managing your extensions. Your existing extensions and their controls stay available.
+
+## Included from 0.0.5
 
 The Extensions Store can install OpenAI’s signed ChatGPT extension and open its panel as a preview. Luxi can render the sign-in screen. Signed-in functionality and tab control are unverified, and OpenAI’s desktop connection still requires a supported browser.
 
