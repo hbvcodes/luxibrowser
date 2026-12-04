@@ -73,6 +73,8 @@ public partial class App : Application
             CreateNoWindow = true,
             WorkingDirectory = folder
         };
+        // Windows PowerShell must resolve its own modules if Luxi was launched by PowerShell 7.
+        start.Environment.Remove("PSModulePath");
         foreach (string argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", script, "-Bundle", patch.Package, "-Sha256", patch.Sha256,
             "-Version", patch.Version.ToString(3), "-InstallDirectory", AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar),

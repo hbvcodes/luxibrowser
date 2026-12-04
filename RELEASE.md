@@ -1,4 +1,8 @@
-# Luxi Beta 0.0.2
+# Luxi Beta 0.0.3
+
+The in-place updater now verifies files using .NET SHA-256 directly and starts its helper with the Windows PowerShell module paths. This fixes an update error when Luxi was started from PowerShell 7.
+
+## Included from 0.0.2
 
 - **Add to Luxi** appears beside the address bar on Chrome Web Store extension listings. Luxi verifies the signed package and asks for permission before installing it. You can also paste a listing link into the Extensions Store.
 - **Passwords and passkeys** adds WebView2 password-save prompts and autofill in regular windows, a password reset action, and a shortcut to Windows passkey settings.

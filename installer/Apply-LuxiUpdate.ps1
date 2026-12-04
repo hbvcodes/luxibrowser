@@ -35,6 +35,18 @@ function Assert-LocalPath([string] $Path) {
     }
 }
 
+function Get-StreamSha256([IO.Stream] $Stream) {
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    try { [BitConverter]::ToString($hasher.ComputeHash($Stream)).Replace('-', '') }
+    finally { $hasher.Dispose() }
+}
+
+function Get-LuxiFileSha256([string] $Path) {
+    $file = [IO.File]::OpenRead($Path)
+    try { Get-StreamSha256 $file }
+    finally { $file.Dispose() }
+}
+
 try {
     if (![IO.File]::Exists($browser) -or ![IO.File]::Exists((Join-Path $root 'LuxiBrowser.dll')) -or
         ([IO.File]::GetAttributes($root) -band [IO.FileAttributes]::ReparsePoint)) {
@@ -63,9 +75,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $stream = [IO.File]::OpenRead([IO.Path]::GetFullPath($Bundle))
     try {
-        $hasher = [Security.Cryptography.SHA256]::Create()
-        try { $actual = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '') }
-        finally { $hasher.Dispose() }
+        $actual = Get-StreamSha256 $stream
         if ($actual -ne $Sha256) { throw 'The patch SHA-256 checksum did not match GitHub.' }
         $stream.Position = 0
         $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
@@ -98,8 +108,8 @@ try {
     if ($patchedVersion -ne $targetVersion) { throw 'The version inside the patch differs from the GitHub release.' }
     $runtimeFile = 'LuxiBrowser.runtimeconfig.json'
     if (!$paths.Contains('coreclr.dll') -and
-        (Get-FileHash -LiteralPath (Join-Path $incoming $runtimeFile)).Hash -ne
-        (Get-FileHash -LiteralPath (Join-Path $root $runtimeFile)).Hash) {
+        (Get-LuxiFileSha256 (Join-Path $incoming $runtimeFile)) -ne
+        (Get-LuxiFileSha256 (Join-Path $root $runtimeFile))) {
         throw 'The installed .NET runtime differs from the patch. A runtime-inclusive Luxi patch is required.'
     }
 
@@ -109,7 +119,7 @@ try {
         Assert-LocalPath $target
         [void] [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
         if ([IO.File]::Exists($target)) {
-            if ((Get-FileHash -LiteralPath $source).Hash -eq (Get-FileHash -LiteralPath $target).Hash) { continue }
+            if ((Get-LuxiFileSha256 $source) -eq (Get-LuxiFileSha256 $target)) { continue }
             $saved = Join-Path $backup ($changes.Count.ToString() + '.bak')
             [IO.File]::Replace($source, $target, $saved)
         }
