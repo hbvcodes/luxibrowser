@@ -1,10 +1,15 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
+using Microsoft.Web.WebView2.Core;
 
 namespace Luxi;
 
 public partial class BrowserWindow
 {
     private static long searchHistoryGeneration;
+    private static long browsingHistoryGeneration;
 
     private bool IsSearchHistoryEntry(Link link) => link.IsSearch || IsSearchResult(link.Url);
 
@@ -36,15 +41,54 @@ public partial class BrowserWindow
         ? PromptInChrome(title, message, confirmOnly: true) is not null
         : MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
-    private async void ClearSearchHistory()
+    private void ClearSearchHistory() => ClearHistory(searchOnly: true);
+
+    private async void ClearHistory(bool searchOnly)
     {
-        if (isPrivate || !ConfirmHistoryDeletion("Clear search history?",
-            "Remove searches from Luxi’s History and address bar suggestions?")) return;
+        if (isPrivate || !ConfirmHistoryDeletion(
+            searchOnly ? "Clear search history?" : "Clear browsing history?",
+            searchOnly ? "Remove searches from Luxi’s History and address bar suggestions?"
+                : "Remove all page visits and searches? Bookmarks, downloads, cookies and saved sign-ins are kept.")) return;
         searchHistoryGeneration++;
-        library.History.RemoveAll(IsSearchHistoryEntry);
+        if (searchOnly) library.History.RemoveAll(IsSearchHistoryEntry);
+        else
+        {
+            browsingHistoryGeneration++;
+            library.History.Clear();
+        }
         suggestions.IsOpen = false;
-        SendChrome(new { type = "dismiss-menus" });
-        ShowLibrary("History");
-        await Save(redactLibraryBackup: true);
+        SendChrome(new { type = "history-cleared" });
+        string result;
+        try
+        {
+            await writes.WaitAsync();
+            try
+            {
+                string json = JsonSerializer.Serialize(library, BrowserStore.Json);
+                await BrowserStore.Write("library.json", json, keepBackup: false);
+            }
+            finally { writes.Release(); }
+            if (!searchOnly)
+            {
+                if (CurrentCore() is { } core)
+                    await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory);
+                else if (!closing)
+                    await WithExtensionProfile(async profile =>
+                    {
+                        await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.BrowsingHistory);
+                        return true;
+                    });
+            }
+            result = searchOnly ? "Search history cleared." : "Browsing history cleared.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException)
+        {
+            result = "Luxi could not finish clearing history. " + ex.Message;
+        }
+        if (!closing)
+        {
+            status.Text = result;
+            ShowLibrary("History", result);
+        }
     }
 }

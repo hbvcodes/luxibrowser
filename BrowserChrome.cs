@@ -329,6 +329,7 @@ public partial class BrowserWindow
             case "downloads": ShowDownloads(); break;
             case "performance": ShowPerformance(); break;
             case "extensions": ShowExtensions(); break;
+            case "updates": CheckForUpdates(); break;
             case "settings":
                 if (!isPrivate) ShowSettings();
                 break;

@@ -1,4 +1,10 @@
-# Luxi Browser 1.1.0
+# Luxi Browser 1.1.1
+
+- Use **History → Clear browsing history** to remove all page visits and searches. **Clear search history** remains available for searches only. Restoring old tabs no longer adds their existing URLs back to Luxi’s History.
+- Luxi prepares its first website view during startup and keeps recently used background tabs from being unloaded immediately when the live-view limit is exceeded.
+- **Check for updates** in the browser menu checks the latest GitHub release, downloads and verifies the installer, and opens setup after Luxi closes.
+
+## Included from 1.1.0
 
 Open **Extensions Store** from the browser menu or at `luxi://extensions`. It opens in a regular tab and offers Browsec VPN from the Chrome Web Store. Luxi verifies the signed package before installation and opens the extension’s controls in a separate window. Browsec may ask you to review its terms on first use.
 

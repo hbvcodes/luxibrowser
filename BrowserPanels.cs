@@ -209,6 +209,7 @@ public partial class BrowserWindow
         menu.Items.Add(Item("Session snapshots", ShowSnapshots));
         menu.Items.Add(Item("Performance", ShowPerformance, "Ctrl+Shift+M"));
         menu.Items.Add(Item("Settings", () => ShowSettings()));
+        menu.Items.Add(Item("Check for updates", CheckForUpdates));
         menu.Items.Add(Item("Help and page map", ShowPageMap));
         menu.Items.Add(Item("About Luxi Browser", ShowAbout));
         anchor.ContextMenu = menu;
@@ -266,7 +267,7 @@ public partial class BrowserWindow
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().First().InformationalVersion.Split('+')[0];
         if (htmlChrome)
         {
-            ShowActions("About Luxi Browser", [new("Open page map", "", ShowPageMap)],
+            ShowActions("About Luxi Browser", [new("Check for updates", "", CheckForUpdates), new("Open page map", "", ShowPageMap)],
                 $"Version {version} · Microsoft Edge WebView2 {RuntimeVersion()}");
             return;
         }
@@ -282,6 +283,7 @@ public partial class BrowserWindow
         map.HorizontalAlignment = HorizontalAlignment.Left;
         map.Margin = new Thickness(0, 15, 0, 0);
         details.Children.Add(map);
+        details.Children.Add(MakeButton("Check for updates", CheckForUpdates));
         PanelWindow("About Luxi Browser", details, 440, 294).Show();
     }
 
@@ -466,7 +468,7 @@ public partial class BrowserWindow
         ShowActions("Command palette", actions);
     }
 
-    private void ShowLibrary(string name)
+    private void ShowLibrary(string name, string? notice = null)
     {
         IEnumerable<Link> links = name switch { "Bookmarks" => library.Bookmarks, "History" => library.History, _ => library.Reading };
         var rows = links.Select(link => new ActionRow(
@@ -477,10 +479,14 @@ public partial class BrowserWindow
                 NewTab(link.Url);
             })).ToList();
         if (name == "Bookmarks" && !isPrivate) rows.Insert(0, new("Add shortcut", "", AddShortcut));
-        if (name == "History" && !isPrivate && library.History.Any(IsSearchHistoryEntry))
+        if (name == "History" && !isPrivate)
+        {
             rows.Insert(0, new("Clear search history", "", ClearSearchHistory));
+            rows.Insert(1, new("Clear browsing history", "", () => ClearHistory(searchOnly: false)));
+        }
         if (name == "Reading list" && !isPrivate) rows.Insert(0, new("Save current page", "", SaveReading));
-        ShowActions(name, rows);
+        if (notice is not null && htmlChrome) DisplayChromePanel(name, rows, notice);
+        else ShowActions(name, rows, notice ?? (name == "History" && library.History.Count == 0 ? "No browsing history." : null));
     }
 
     private void SaveReading()

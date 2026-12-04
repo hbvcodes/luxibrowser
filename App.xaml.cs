@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 
 namespace Luxi;
@@ -5,6 +7,7 @@ namespace Luxi;
 public partial class App : Application
 {
     private Mutex? running;
+    internal string? UpdateInstaller { get; set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -32,6 +35,15 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         running?.Dispose();
+        if (UpdateInstaller is { } installer)
+        {
+            try { Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true }); }
+            catch (Win32Exception ex)
+            {
+                MessageBox.Show("Luxi could not open the update installer. " + ex.Message, "Luxi updates",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
         base.OnExit(e);
     }
 }

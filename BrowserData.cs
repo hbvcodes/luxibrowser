@@ -31,6 +31,7 @@ public sealed class BrowserTab(TabRecord record)
     public bool HeldUnloaded { get; set; }
     public bool Failed { get; set; }
     internal bool RecordNextNavigation { get; set; }
+    internal bool Loading { get; set; }
 }
 
 public sealed record Link(string Title, string Url)

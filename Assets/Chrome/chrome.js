@@ -394,6 +394,11 @@ host.addEventListener('message', e => {
     scheduleLayout();
   }
   if (message.type === 'dismiss-menus') closeMenus();
+  if (message.type === 'history-cleared') {
+    suggestionsTicket++;
+    suggestions.replaceChildren();
+    closeMenus();
+  }
   if (message.type === 'prompt') {
     closeMenus();
     promptId = message.id;

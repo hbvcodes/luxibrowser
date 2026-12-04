@@ -10,6 +10,50 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
+    private WebView2CompositionControl? warmPage;
+    private Task? warmPageStartup;
+
+    private static WebView2CompositionControl CreatePageView() => new()
+    {
+        DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27),
+        Visibility = Visibility.Hidden
+    };
+
+    private async Task InitializePageView(WebView2CompositionControl view)
+    {
+        var shared = await GetEnvironment();
+        if (closing) return;
+        knownEnvironments.Add(shared);
+        var options = shared.CreateCoreWebView2ControllerOptions();
+        options.IsInPrivateModeEnabled = isPrivate;
+        await view.EnsureCoreWebView2Async(shared, options);
+    }
+
+    private async Task WarmFirstPage()
+    {
+        if (isPrivate || closing || warmPage is not null || tabs.Any(tab => tab.View is not null)) return;
+        var view = CreatePageView();
+        warmPage = view;
+        viewport.Children.Add(view);
+        var startup = InitializePageView(view);
+        warmPageStartup = startup;
+        try { await startup; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException
+            or WebView2RuntimeNotFoundException or IOException)
+        {
+            if (warmPage == view) DisposeWarmPage();
+        }
+    }
+
+    private void DisposeWarmPage()
+    {
+        if (warmPage is not { } view) return;
+        warmPage = null;
+        warmPageStartup = null;
+        viewport.Children.Remove(view);
+        view.Dispose();
+    }
+
 
     private ResourceMode EffectiveMode(BrowserTab tab)
     {
@@ -47,19 +91,17 @@ public partial class BrowserWindow
             return;
         }
 
-        var view = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27), Visibility = Visibility.Hidden };
+        var view = warmPage ?? CreatePageView();
+        var startup = warmPageStartup;
+        warmPage = null;
+        warmPageStartup = null;
         tab.View = view;
-        viewport.Children.Add(view);
+        if (!viewport.Children.Contains(view)) viewport.Children.Add(view);
         tab.State = ViewState.Restoring;
         if (IsForeground(tab)) UpdateHost();
         try
         {
-            var shared = await GetEnvironment();
-            if (tab.View != view || closing) return;
-            knownEnvironments.Add(shared);
-            var options = shared.CreateCoreWebView2ControllerOptions();
-            options.IsInPrivateModeEnabled = isPrivate;
-            await view.EnsureCoreWebView2Async(shared, options);
+            await (startup ?? InitializePageView(view));
             if (tab.View != view || closing) return;
             ConfigureView(tab, view);
             view.ZoomFactor = Math.Clamp(tab.Data.Zoom, .25, 5);
@@ -98,6 +140,7 @@ public partial class BrowserWindow
         ulong? restoredNavigation = null;
         ulong? latestNavigation = null;
         long historyGeneration = searchHistoryGeneration;
+        long browsingGeneration = browsingHistoryGeneration;
         core.NavigationStarting += (_, e) =>
         {
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
@@ -107,7 +150,9 @@ public partial class BrowserWindow
             }
             if (latestNavigation == e.NavigationId) return;
             latestNavigation = e.NavigationId;
+            tab.Loading = true;
             historyGeneration = searchHistoryGeneration;
+            browsingGeneration = browsingHistoryGeneration;
             if (firstNavigation && restoring) restoredNavigation = e.NavigationId;
             firstNavigation = false;
         };
@@ -129,6 +174,7 @@ public partial class BrowserWindow
         core.NavigationCompleted += async (_, e) =>
         {
             if (tab.View != view) return;
+            if (latestNavigation == e.NavigationId) tab.Loading = false;
             if (tab == focused)
             {
                 SyncAddress();
@@ -142,10 +188,11 @@ public partial class BrowserWindow
                 try { await core.ExecuteScriptAsync("window.scrollTo(0," + JsonSerializer.Serialize(scroll) + ")"); }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
             }
-            if (!isPrivate && tab.View == view && latestNavigation == e.NavigationId && tab.Data.Url.Length > 0)
+            if (!isPrivate && tab.View == view && latestNavigation == e.NavigationId &&
+                restoredNavigation != e.NavigationId && browsingGeneration == browsingHistoryGeneration && tab.Data.Url.Length > 0)
             {
                 bool search = IsSearchResult(tab.Data.Url);
-                if (search && (restoredNavigation == e.NavigationId || historyGeneration != searchHistoryGeneration)) return;
+                if (search && historyGeneration != searchHistoryGeneration) return;
                 library.History.RemoveAll(link => link.Url == tab.Data.Url);
                 library.History.Insert(0, new Link(tab.Data.Title, tab.Data.Url) { IsSearch = search });
                 if (library.History.Count > 800) library.History.RemoveRange(800, library.History.Count - 800);
@@ -263,6 +310,7 @@ public partial class BrowserWindow
 
     private void DisposeView(BrowserTab tab)
     {
+        tab.Loading = false;
         var view = tab.View;
         tab.View = null;
         tab.State = ViewState.Unloaded;
@@ -271,7 +319,7 @@ public partial class BrowserWindow
         view.Dispose();
     }
 
-    private bool Eligible(BrowserTab tab) => !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab);
+    private bool Eligible(BrowserTab tab) => !tab.Loading && !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab);
 
     private async Task Sweep()
     {
@@ -289,8 +337,9 @@ public partial class BrowserWindow
             foreach (var tab in tabs.Where(t => t.State == ViewState.Live && t.View?.CoreWebView2 is not null))
             {
                 var core = tab.View!.CoreWebView2;
-                core.MemoryUsageTargetLevel = !IsForeground(tab) && EffectiveMode(tab) == ResourceMode.MemorySaver
+                var target = !IsForeground(tab) && EffectiveMode(tab) == ResourceMode.MemorySaver
                     ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+                if (core.MemoryUsageTargetLevel != target) core.MemoryUsageTargetLevel = target;
             }
             foreach (var tab in candidates)
             {
@@ -298,7 +347,7 @@ public partial class BrowserWindow
                 var view = tab.View;
                 if (view?.CoreWebView2 is not { } core || !Eligible(tab)) continue;
                 int threshold = EffectiveMode(tab) == ResourceMode.MemorySaver ? Math.Max(5, idle / 3) : idle;
-                bool overCap = ordinaryCount > cap;
+                bool overCap = ordinaryCount > cap && now - tab.LastActive >= TimeSpan.FromSeconds(Math.Min(15, threshold));
                 if (tab.State == ViewState.Suspended && (overCap || (preferences.LowMemory && now - tab.LastActive > TimeSpan.FromSeconds(threshold * 2))))
                 {
                     await RememberScroll(tab, view);

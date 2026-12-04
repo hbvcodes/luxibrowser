@@ -172,6 +172,7 @@ public partial class BrowserWindow : Window
             suggestionsDelay.Stop();
             await Save();
             foreach (var tab in tabs.ToArray()) DisposeView(tab);
+            DisposeWarmPage();
             if (!isPrivate) await downloadWrite;
             chromeView?.Dispose();
             canClose = true;
@@ -182,12 +183,17 @@ public partial class BrowserWindow : Window
         Loaded += async (_, _) =>
         {
             if (htmlChrome) return;
-            await InitializeChrome();
+            var chromeStartup = InitializeChrome();
+            _ = WarmFirstPage();
+            await chromeStartup;
             if (closing) return;
             var restored = tabs.ElementAtOrDefault(session.Selected);
             if (restored?.Data.Workspace != workspace) restored = tabs.FirstOrDefault(t => t.Data.Workspace == workspace);
-            if (restored is null) NewTab(preferences.Homepage);
-            else SelectTab(restored);
+            if (active is null)
+            {
+                if (restored is null) NewTab(preferences.Homepage);
+                else SelectTab(restored);
+            }
             if (preferences.RestoreProtected)
                 foreach (var tab in tabs.Where(t => t != active && IsProtected(t))) _ = EnsureView(tab);
             scheduler.Start();
@@ -693,7 +699,7 @@ public partial class BrowserWindow : Window
         autosave.Start();
     }
 
-    private async Task Save(bool redactLibraryBackup = false)
+    private async Task Save()
     {
         if (isPrivate) return;
         await writes.WaitAsync();
@@ -708,7 +714,7 @@ public partial class BrowserWindow : Window
             string libraryJson = JsonSerializer.Serialize(library, BrowserStore.Json);
             string settingsJson = JsonSerializer.Serialize(preferences, BrowserStore.Json);
             await BrowserStore.Write("session.json", sessionJson);
-            await BrowserStore.Write("library.json", libraryJson, keepBackup: !redactLibraryBackup);
+            await BrowserStore.Write("library.json", libraryJson);
             await BrowserStore.Write("settings.json", settingsJson);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
