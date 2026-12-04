@@ -209,6 +209,15 @@
           <button type="button" data-command="bookmark" title="Bookmark (Ctrl+D)" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
             <span id="bookmark-icon" class="material-symbols-outlined text-[17px]" aria-hidden="true">star</span>
           </button>
+          <div id="extension-toolbar" class="relative">
+            <button type="button" id="extension-trigger" data-menu="extensions-menu" aria-expanded="false" aria-controls="extensions-menu" aria-label="Extensions" title="Extensions" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
+              <span class="material-symbols-outlined text-[17px]" aria-hidden="true">extension</span>
+            </button>
+            <div id="extensions-menu" class="hidden liquid-glass-strong rounded-panel absolute right-0 top-full mt-2 w-56 p-2 z-50 flex flex-col gap-0.5">
+              <div id="toolbar-extension-items"></div>
+              <button type="button" data-command="extension-manage" class="mini-row">Manage extensions</button>
+            </div>
+          </div>
 
           <!-- Browser Menu Trigger -->
           <div class="relative">

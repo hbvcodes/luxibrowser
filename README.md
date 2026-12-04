@@ -1,12 +1,14 @@
 # Luxi Browser
 
-Luxi Beta 0.0.6 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.0.7 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
 Open **Browser menu → Extensions** or enter `luxi://extensions`. Use **Add extension** with a Chrome Web Store link or ID, or **Add to Luxi** on a listing. Luxi verifies the package signatures and asks for permission to install.
 
 Use **Manage extensions** to open controls or sidebars, enable, disable, or remove an extension. You can also import from Chrome or load an unpacked folder. Compatibility depends on the APIs each extension needs.
+
+Use the puzzle-piece button on the toolbar to open installed extensions in a popup. Click outside the popup or press **Esc** to dismiss it.
 
 ## Passwords and passkeys
 

@@ -165,6 +165,7 @@ public partial class BrowserWindow : Window
             if (promptFrame is not null) promptFrame.Continue = false;
             scheduler.Stop();
             CloseDrawer();
+            CloseExtensionPopup();
             CloseChromePanel();
             chromeUpdate.Stop();
             if (htmlChrome) StatusText.RemoveValueChanged(status, OnChromeStatusChanged);
@@ -432,6 +433,7 @@ public partial class BrowserWindow : Window
     private void SelectTab(BrowserTab tab)
     {
         if (!tabs.Contains(tab)) return;
+        CloseExtensionPopup();
         if (tab.Data.Workspace != workspace)
         {
             workspace = tab.Data.Workspace;

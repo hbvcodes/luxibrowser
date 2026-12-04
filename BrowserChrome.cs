@@ -63,6 +63,13 @@ public partial class BrowserWindow
         wrapper.Children.Add(surface);
         var pages = new Canvas { ClipToBounds = true };
         wrapper.Children.Add(pages);
+        extensionLayer = new Canvas { ClipToBounds = true };
+        wrapper.Children.Add(extensionLayer);
+        extensionLayer.SizeChanged += (_, _) => PositionExtensionPopup();
+        wrapper.PreviewMouseDown += (_, _) =>
+        {
+            if (extensionPopup is { IsMouseOver: false }) CloseExtensionPopup();
+        };
         layout.Children.Remove(viewport);
         viewport.Background = null;
         pages.Children.Add(viewport);
@@ -251,6 +258,12 @@ public partial class BrowserWindow
                 case "new-workspace": AddWorkspace(); break;
                 case "panel": OpenChromePanel(value.GetString()); break;
                 case "extensions-store": OpenExtensionStore(); break;
+                case "toolbar-extensions": SendToolbarExtensions(); break;
+                case "extension-manage": ShowExtensions(); break;
+                case "toolbar-extension-open":
+                    if (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 32 } extensionId)
+                        OpenToolbarExtension(extensionId);
+                    break;
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
                 case "store-current": UseCurrentStoreListing(); break;
@@ -496,11 +509,14 @@ public partial class BrowserWindow
         if (!value.TryGetProperty("rect", out var box) || !TryChromeRect(box, out var bounds)) return;
         var cuts = new List<Rect>();
         if (value.TryGetProperty("cuts", out var list) && list.ValueKind == JsonValueKind.Array)
-            foreach (var cut in list.EnumerateArray().Take(4))
+            foreach (var cut in list.EnumerateArray().Take(5))
                 if (TryChromeRect(cut, out var rectangle)) cuts.Add(rectangle);
         chromeBounds = bounds;
         chromeCuts = cuts;
         chromeCovered = value.TryGetProperty("covered", out var covered) && covered.ValueKind == JsonValueKind.True;
+        extensionAnchor = value.TryGetProperty("extensionAnchor", out var anchor) && TryChromeRect(anchor, out var position)
+            && position.Width > 0 ? position : Rect.Empty;
+        PositionExtensionPopup();
         ApplyChromeLayout();
     }
 

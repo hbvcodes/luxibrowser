@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Microsoft.Win32;
@@ -11,11 +12,16 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
-    private readonly Dictionary<string, (Window Window, WebView2CompositionControl View)> extensionWindows = new();
+    private Canvas? extensionLayer;
+    private Border? extensionPopup;
+    private WebView2CompositionControl? extensionPopupView;
+    private string? extensionPopupId;
+    private Rect extensionAnchor = Rect.Empty;
     private bool managingExtensions;
 
     private sealed record ExtensionManifest(string Name, string? PopupPage, string? SidebarPage, string? OptionsPage,
         IReadOnlyList<string> Permissions, bool CanChangeProxy);
+    private sealed record ManagedExtension(string Id, string Name, bool Enabled);
     private static string ImportRoot => Path.Combine(BrowserStore.Root, "Imported Extensions");
 
     private List<ActionRow> ExtensionImportRows() =>
@@ -76,22 +82,54 @@ public partial class BrowserWindow
         finally { host.Children.Remove(view); }
     }
 
-    private async Task RefreshExtensions()
-    {
-        var extensions = await WithExtensionProfile(async profile =>
+    private Task<ManagedExtension[]> ReadManagedExtensions() => WithExtensionProfile(async profile =>
         {
             var installed = await profile.GetBrowserExtensionsAsync();
             return installed.Where(extension => library.ExtensionFolders.ContainsKey(extension.Id))
-                .Select(extension => (extension.Id, extension.Name, extension.IsEnabled)).ToArray();
+                .OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
+                .Select(extension => new ManagedExtension(extension.Id, extension.Name, extension.IsEnabled)).ToArray();
         });
+
+    private async Task RefreshExtensions()
+    {
+        var extensions = await ReadManagedExtensions();
         if (closing) return;
         ScheduleChromeState();
         var rows = ExtensionImportRows();
-        rows.AddRange(extensions.OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(extension => new ActionRow(extension.Name, extension.IsEnabled ? "Enabled" : "Disabled",
-                () => ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled))));
+        rows.AddRange(extensions.Select(extension => new ActionRow(extension.Name, extension.Enabled ? "Enabled" : "Disabled",
+                () => ShowExtensionDetails(extension.Id, extension.Name, extension.Enabled))));
         ShowExtensionPanel("Manage extensions", rows);
     }
+
+    private async void SendToolbarExtensions()
+    {
+        if (isPrivate || closing) return;
+        try
+        {
+            var extensions = await ReadManagedExtensions();
+            SendChrome(new { type = "toolbar-extensions", items = extensions.Select(extension => new
+            {
+                id = extension.Id, name = extension.Name, enabled = extension.Enabled
+            }) });
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException)
+        {
+            SendChrome(new { type = "toolbar-extensions", items = Array.Empty<object>() });
+            if (!closing) status.Text = "Could not load extensions.";
+        }
+    }
+
+    private void OpenToolbarExtension(string id) => RunExtensionAction(async () =>
+    {
+        if (!library.ExtensionFolders.TryGetValue(id, out var folder)) return;
+        var extension = (await ReadManagedExtensions()).FirstOrDefault(item => item.Id == id);
+        if (extension is null || closing) return;
+        var manifest = ReadExtensionManifest(folder);
+        if (extension.Enabled && (manifest.PopupPage ?? manifest.SidebarPage ?? manifest.OptionsPage) is { } path)
+            await OpenExtensionControls(id, extension.Name, path);
+        else
+            ShowExtensionDetails(id, extension.Name, extension.Enabled);
+    });
 
     private void LoadExtension(bool importFromChrome) => RunExtensionAction(async () =>
     {
@@ -157,9 +195,9 @@ public partial class BrowserWindow
 
         if (sidebar is not null)
             rows.Add(new("Open extension sidebar", "",
-                () => OpenExtensionWindow(id, name, sidebar)));
+                () => RunExtensionAction(() => OpenExtensionControls(id, name, sidebar))));
         if (entry is not null && entry != sidebar)
-            rows.Add(new("Open extension controls", "", () => OpenExtensionWindow(id, name, entry)));
+            rows.Add(new("Open extension controls", "", () => RunExtensionAction(() => OpenExtensionControls(id, name, entry))));
         rows.Add(new(enabled ? "Disable extension" : "Enable extension", "",
             () => ChangeExtension(id, name, enabled ? "disable" : "enable")));
         rows.Add(new("Remove extension", "", () => ChangeExtension(id, name, "remove")));
@@ -175,7 +213,7 @@ public partial class BrowserWindow
             return;
         }
 
-        if (change != "enable" && extensionWindows.TryGetValue(id, out var controls)) controls.Window.Close();
+        if (change != "enable" && extensionPopupId == id) CloseExtensionPopup();
         await WithExtensionProfile(async profile =>
         {
             var installed = await profile.GetBrowserExtensionsAsync();
@@ -308,8 +346,29 @@ public partial class BrowserWindow
     private static bool IsExtensionPage(string address, string id) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == "chrome-extension" && uri.Host == id;
 
-    private void OpenExtensionWindow(string id, string name, string path) =>
-        RunExtensionAction(() => OpenExtensionControls(id, name, path));
+    private void CloseExtensionPopup()
+    {
+        if (extensionPopup is not { } popup) return;
+        extensionPopup = null;
+        extensionPopupId = null;
+        extensionLayer?.Children.Remove(popup);
+        extensionPopupView?.Dispose();
+        extensionPopupView = null;
+    }
+
+    private void PositionExtensionPopup()
+    {
+        if (extensionPopup is not { } popup || extensionLayer is not { ActualWidth: > 16, ActualHeight: > 16 } layer) return;
+        const double gap = 8;
+        double width = Math.Min(392, layer.ActualWidth - 2 * gap);
+        double right = extensionAnchor.IsEmpty ? layer.ActualWidth - gap : extensionAnchor.Right;
+        double top = extensionAnchor.IsEmpty ? Math.Max(gap, chromeBounds.Y) : extensionAnchor.Bottom + gap;
+        top = Math.Clamp(top, gap, Math.Max(gap, layer.ActualHeight - 164));
+        popup.Width = width;
+        popup.Height = Math.Min(500, Math.Max(1, layer.ActualHeight - top - gap));
+        Canvas.SetLeft(popup, Math.Clamp(right - width, gap, Math.Max(gap, layer.ActualWidth - width - gap)));
+        Canvas.SetTop(popup, top);
+    }
 
     private async Task OpenExtensionControls(string id, string name, string path)
     {
@@ -317,38 +376,38 @@ public partial class BrowserWindow
             !IsExtensionPage(address.AbsoluteUri, id))
             throw new InvalidOperationException("The extension does not declare a local controls page.");
 
-        if (extensionWindows.TryGetValue(id, out var opened))
-        {
-            if (opened.View.CoreWebView2 is { } openedCore && openedCore.Source != address.AbsoluteUri)
-                openedCore.Navigate(address.AbsoluteUri);
-            opened.Window.Activate();
-            return;
-        }
-
+        if (extensionLayer is not { } layer) throw new InvalidOperationException("The extension popup is unavailable.");
+        CloseExtensionPopup();
+        CloseChromePanel();
         var shared = await GetEnvironment();
         if (closing) return;
         var view = new WebView2CompositionControl();
-        var window = PanelWindow(name, view, 430, 620);
-        bool closed = false;
-        window.Closed += (_, _) =>
+        var popup = new Border
         {
-            closed = true;
-            extensionWindows.Remove(id);
-            view.Dispose();
+            Background = ColorBrush("#161619"),
+            BorderBrush = ColorBrush("#555558"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(5),
+            Child = view
         };
-        extensionWindows[id] = (window, view);
-        window.Show();
+        AutomationProperties.SetName(popup, name);
+        extensionPopup = popup;
+        extensionPopupView = view;
+        extensionPopupId = id;
+        layer.Children.Add(popup);
+        PositionExtensionPopup();
         try
         {
             await view.EnsureCoreWebView2Async(shared, shared.CreateCoreWebView2ControllerOptions());
-            if (closed) return;
+            if (extensionPopup != popup) return;
             var core = view.CoreWebView2;
             core.Settings.IsWebMessageEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             var installed = await core.Profile.GetBrowserExtensionsAsync();
-            if (closed) return;
+            if (extensionPopup != popup) return;
             if (!installed.Any(item => item.Id == id && item.IsEnabled))
                 throw new InvalidOperationException("Enable the extension before opening its controls.");
 
@@ -364,19 +423,24 @@ public partial class BrowserWindow
                 if (IsExtensionPage(e.Uri, id))
                 {
                     string destination = e.Uri;
-                    Dispatcher.BeginInvoke(() => { if (!closed) core.Navigate(destination); });
+                    Dispatcher.BeginInvoke(() => { if (extensionPopup == popup) core.Navigate(destination); });
                 }
                 else OpenExternalExtensionLink(e.Uri);
             };
             core.NavigationCompleted += (_, e) =>
             {
-                if (!e.IsSuccess && !closed) window.Title = name + " · Controls could not load";
+                if (!e.IsSuccess && extensionPopup == popup)
+                {
+                    CloseExtensionPopup();
+                    status.Text = name + " · Controls could not load";
+                }
             };
             core.Navigate(address.AbsoluteUri);
+            view.Focus();
         }
         catch
         {
-            if (!closed) window.Close();
+            if (extensionPopup == popup) CloseExtensionPopup();
             throw;
         }
     }
@@ -384,6 +448,11 @@ public partial class BrowserWindow
     private void OpenExternalExtensionLink(string address)
     {
         if (Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-            Dispatcher.BeginInvoke(() => { if (!closing) NewTab(uri.AbsoluteUri); });
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (closing) return;
+                CloseExtensionPopup();
+                NewTab(uri.AbsoluteUri);
+            });
     }
 }

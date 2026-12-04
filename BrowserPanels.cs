@@ -135,6 +135,7 @@ public partial class BrowserWindow
         {
             if (key == Key.F11) ToggleFullscreen();
             else if (key == Key.F5) CurrentCore()?.Reload();
+            else if (key == Key.Escape && extensionPopup is not null) CloseExtensionPopup();
             else if (key == Key.Escape && fullscreen) ToggleFullscreen();
             else return false;
             return true;

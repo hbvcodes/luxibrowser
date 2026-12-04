@@ -14,7 +14,7 @@ const entryModal = byId('entry-modal');
 const entryInput = byId('entry-input');
 const reader = byId('reader-view');
 const suggestions = byId('address-suggestions');
-const dropdowns = ['workspace-menu', 'browser-menu', 'tab-context-menu', 'address-suggestions'];
+const dropdowns = ['workspace-menu', 'browser-menu', 'tab-context-menu', 'address-suggestions', 'extensions-menu'];
 let state = null;
 let renderedDownloads = '';
 let actions = null;
@@ -75,7 +75,10 @@ function scheduleLayout() {
       return [r.x, r.y, r.width, r.height];
     };
     const cuts = dropdowns.map(byId).filter(visible).map(rect);
-    const layout = { rect: rect(byId('page-slot')), cuts, covered: visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700) };
+    const layout = {
+      rect: rect(byId('page-slot')), cuts, extensionAnchor: rect(byId('extension-trigger')),
+      covered: visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700)
+    };
     const serialized = JSON.stringify(layout);
     if (lastLayout !== serialized) {
       lastLayout = serialized;
@@ -98,6 +101,7 @@ function openMenu(id) {
   const open = !visible(target);
   closeMenus(open ? id : null);
   show(target, open);
+  if (open && id === 'extensions-menu') send('toolbar-extensions');
   scheduleLayout();
   if (open) target.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
 }
@@ -283,6 +287,7 @@ function render(model) {
   store.style.setProperty('--pane-width', 'calc(' + storeWidth * 100 + '% - 3px)');
   show(byId('store-manage'), !model.privateWindow);
   const listing = byId('store-current');
+  show(byId('extension-toolbar'), !model.privateWindow);
   show(listing, model.storeListing);
   listing.disabled = model.storeImportBusy;
   listing.textContent = listing.disabled ? 'Checking…' : model.storeListingInstalled ? 'Manage extension' : 'Add to Luxi';
@@ -383,6 +388,14 @@ host.addEventListener('message', e => {
   const message = e.data;
   if (message.type === 'state') render(message.data);
   if (message.type === 'downloads') renderDownloads(message.items);
+  if (message.type === 'toolbar-extensions') {
+    const rows = message.items.map(item => selectRow(item.name, item.enabled ? '' : 'Disabled', () => {
+      closeMenus();
+      send('toolbar-extension-open', item.id);
+    }, 'extension'));
+    byId('toolbar-extension-items').replaceChildren(...rows);
+    scheduleLayout();
+  }
   if (message.type === 'panel') displayActions(message.data);
   if (message.type === 'closed') hidePanel();
   if (message.type === 'reader') {
@@ -485,7 +498,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (e.target === palette) { hidePanel(true); return; }
-  if (!e.target.closest('#workspace-menu,#browser-menu,#tab-context-menu,#address-suggestions,#address-input')) closeMenus();
+  if (!e.target.closest('#workspace-menu,#browser-menu,#extensions-menu,#tab-context-menu,#address-suggestions,#address-input')) closeMenus();
 });
 
 for (const input of [address, search]) input.form.addEventListener('submit', e => {

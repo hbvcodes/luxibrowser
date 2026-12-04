@@ -1,4 +1,10 @@
-# Luxi Beta 0.0.6
+# Luxi Beta 0.0.7
+
+The toolbar’s puzzle-piece button lists your installed extensions. Their controls open in a compact popup within the Luxi window.
+
+For a fresh installation, use `luxibrowsersetup.exe` from Beta 0.0.6 and then choose **Browser menu → Check for updates**.
+
+## Included from 0.0.6
 
 - Luxi setup uses the Luxi name, icon, and dark artwork. Setup mentions the WebView2 Runtime only when that prerequisite is missing.
 - Extensions has three actions for adding, browsing, and managing your extensions. Your existing extensions and their controls stay available.
