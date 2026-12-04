@@ -1,4 +1,8 @@
-# Luxi Beta 0.0.4
+# Luxi Beta 0.0.5
+
+The Extensions Store can install OpenAI’s signed ChatGPT extension and open its panel as a preview. Luxi can render the sign-in screen. Signed-in functionality and tab control are unverified, and OpenAI’s desktop connection still requires a supported browser.
+
+## Included from 0.0.4
 
 The in-place updater now waits for the installed browser to close. It handles Luxi exiting while the update helper starts.
 

@@ -14,7 +14,8 @@ public partial class BrowserWindow
     private readonly Dictionary<string, (Window Window, WebView2CompositionControl View)> extensionWindows = new();
     private bool managingExtensions;
 
-    private sealed record ExtensionManifest(string Name, string? PopupPage, string? OptionsPage, IReadOnlyList<string> Permissions, bool CanChangeProxy);
+    private sealed record ExtensionManifest(string Name, string? PopupPage, string? SidebarPage, string? OptionsPage,
+        IReadOnlyList<string> Permissions, bool CanChangeProxy);
     private static string ImportRoot => Path.Combine(BrowserStore.Root, "Imported Extensions");
 
     private List<ActionRow> ExtensionImportRows() =>
@@ -139,24 +140,31 @@ public partial class BrowserWindow
     {
         var rows = new List<ActionRow>();
         string? entry = null;
+        string? sidebar = null;
         if (enabled && library.ExtensionFolders.TryGetValue(id, out string? folder))
         {
             try
             {
                 var manifest = ReadExtensionManifest(folder);
                 entry = manifest.PopupPage ?? manifest.OptionsPage;
+                sidebar = manifest.SidebarPage;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
             { status.Text = "The extension folder or manifest is unavailable."; }
         }
 
-        if (entry is not null)
+        if (sidebar is not null)
+            rows.Add(new(id == ChromeStorePackage.ChatGptBrowserControlId ? "Open ChatGPT panel" : "Open extension sidebar", "",
+                () => OpenExtensionWindow(id, name, sidebar)));
+        if (entry is not null && entry != sidebar)
             rows.Add(new("Open extension controls", "", () => OpenExtensionWindow(id, name, entry)));
         rows.Add(new(enabled ? "Disable extension" : "Enable extension", "",
             () => ChangeExtension(id, name, enabled ? "disable" : "enable")));
         rows.Add(new("Remove extension", "", () => ChangeExtension(id, name, "remove")));
         rows.Add(new("Back to extensions", "", ShowExtensions));
-        DisplayChromePanel(name, rows, enabled ? "Extension enabled." : "Extension disabled.");
+        string help = enabled ? "Extension enabled." : "Extension disabled.";
+        if (id == ChromeStorePackage.ChatGptBrowserControlId) help += " " + ChatGptPreviewHelp;
+        DisplayChromePanel(name, rows, help);
     }
 
     private void ChangeExtension(string id, string name, string change) => RunExtensionAction(async () =>
@@ -205,6 +213,7 @@ public partial class BrowserWindow
 
         string? options = root.TryGetProperty("options_ui", out var optionsUi) ? GetManifestString(optionsUi, "page") : null;
         options ??= GetManifestString(root, "options_page");
+        string? sidebar = root.TryGetProperty("side_panel", out var sidePanel) ? GetManifestString(sidePanel, "default_path") : null;
         var permissions = new HashSet<string>(StringComparer.Ordinal);
         void ReadPermissions(JsonElement node, string member)
         {
@@ -221,7 +230,7 @@ public partial class BrowserWindow
         if (root.TryGetProperty("content_scripts", out var scripts) && scripts.ValueKind == JsonValueKind.Array)
             foreach (var script in scripts.EnumerateArray()) ReadPermissions(script, "matches");
         string[] preview = permissions.Order().Take(20).ToArray();
-        return new ExtensionManifest(name, popup, options, permissions.Count > preview.Length
+        return new ExtensionManifest(name, popup, sidebar, options, permissions.Count > preview.Length
             ? [.. preview, $"and {permissions.Count - preview.Length} more"] : preview, permissions.Contains("proxy"));
     }
 

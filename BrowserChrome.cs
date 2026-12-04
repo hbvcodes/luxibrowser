@@ -186,7 +186,6 @@ public partial class BrowserWindow
             storeImportStatus, storeImportBusy,
             storeListing = !isPrivate && CurrentStoreListing is not null,
             storeListingInstalled = CurrentStoreListing is { } id && library.ExtensionFolders.ContainsKey(id),
-            storeListingHelp = CurrentStoreListing == ChromeStorePackage.ChatGptBrowserControlId,
             downloadsPage = DownloadsVisible,
             downloadsPane = comparison is null ? "" : IsDownloadsTab(active) ? "left" : "right",
             splitRatio,
@@ -255,6 +254,7 @@ public partial class BrowserWindow
                 case "extensions-store": OpenExtensionStore(); break;
                 case "store-refresh": if (IsStoreVisible) RefreshExtensionStore(); break;
                 case "store-browsec": if (IsStoreVisible) UseBrowsec(); break;
+                case "store-chatgpt-preview": if (IsStoreVisible) ShowChatGptPreview(); break;
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
                 case "store-current": UseCurrentStoreListing(); break;

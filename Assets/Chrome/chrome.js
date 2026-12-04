@@ -290,8 +290,8 @@ function render(model) {
   const listing = byId('store-current');
   show(listing, model.storeListing);
   listing.disabled = model.storeImportBusy || model.browsecState === 'busy';
-  listing.textContent = listing.disabled ? 'Checking…' : model.storeListingHelp ? 'Compatibility'
-    : model.storeListingInstalled ? 'Manage extension' : 'Add to Luxi';
+  listing.textContent = listing.disabled ? 'Checking…' : model.storeListingInstalled ? 'Manage extension' : 'Add to Luxi';
+  byId('chatgpt-preview').disabled = model.privateWindow || model.storeImportBusy;
   listing.setAttribute('aria-label', listing.textContent);
   byId('store-import').disabled = model.privateWindow || model.storeImportBusy;
   byId('store-import-status').textContent = model.storeImportStatus;

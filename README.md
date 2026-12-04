@@ -1,6 +1,6 @@
 # Luxi Browser
 
-Luxi Beta 0.0.4 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.0.5 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
@@ -8,7 +8,9 @@ Open **Browser menu → Extensions Store** or enter `luxi://extensions`. On a Ch
 
 Choose **Install Browsec** in the store and **Open controls** for its connection and location settings. Browsec may ask you to review its terms on first use.
 
-Use **Manage extensions** to open controls, enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. WebView2 compatibility depends on the browser APIs each extension uses. Automatic Chrome Web Store updates are unavailable. Luxi is outside the published compatibility list for OpenAI’s ChatGPT browser-control extension. The store links to the official setup guide.
+Use **Manage extensions** to open controls, enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. WebView2 compatibility depends on the browser APIs each extension uses. Automatic Chrome Web Store updates are unavailable.
+
+Choose **ChatGPT extension → Try extension panel** to install the signed OpenAI extension and open its panel in Luxi. The sign-in screen loads in WebView2. Signed-in functionality and tab control are unverified in Luxi. For control from the ChatGPT desktop app, see [OpenAI’s supported browsers](https://learn.chatgpt.com/docs/chrome-extension).
 
 ## Passwords and passkeys
 

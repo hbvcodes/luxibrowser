@@ -14,6 +14,7 @@ public partial class BrowserWindow
     private string browsecStatus = "";
     private string storeImportStatus = "";
     private bool storeImportBusy;
+    private const string ChatGptPreviewHelp = "Luxi can open the official extension panel. Sign-in and tab control are unverified in Luxi. OpenAI’s desktop connection requires a supported browser.";
 
     private static bool IsStoreTab(BrowserTab? tab) => tab?.Data.Url == ExtensionStoreUrl;
     private bool IsStoreVisible => IsStoreTab(active) || IsStoreTab(comparison);
@@ -86,18 +87,19 @@ public partial class BrowserWindow
     private void UseCurrentStoreListing()
     {
         if (isPrivate || CurrentStoreListing is not { } id) return;
-        if (id == ChromeStorePackage.ChatGptBrowserControlId) ShowChatGptCompatibility();
-        else if (library.ExtensionFolders.ContainsKey(id))
-            RunExtensionAction(async () =>
-            {
-                var extension = await WithExtensionProfile(async profile =>
-                    (await profile.GetBrowserExtensionsAsync()).FirstOrDefault(extension => extension.Id == id));
-                if (closing) return;
-                if (extension is not null) ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled);
-                else await RefreshExtensions();
-            });
+        if (library.ExtensionFolders.ContainsKey(id)) OpenStoreExtensionDetails(id);
+        else if (id == ChromeStorePackage.ChatGptBrowserControlId) ShowChatGptPreview();
         else StartStoreImport(id);
     }
+
+    private void OpenStoreExtensionDetails(string id) => RunExtensionAction(async () =>
+    {
+        var extension = await WithExtensionProfile(async profile =>
+            (await profile.GetBrowserExtensionsAsync()).FirstOrDefault(extension => extension.Id == id));
+        if (closing) return;
+        if (extension is not null) ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled);
+        else await RefreshExtensions();
+    });
 
     private void ImportStoreExtension()
     {
@@ -111,14 +113,14 @@ public partial class BrowserWindow
             ShowStoreImportResult("Enter a Chrome Web Store extension listing URL or a valid extension ID.");
             return;
         }
-        StartStoreImport(id);
+        if (id == ChromeStorePackage.ChatGptBrowserControlId) ShowChatGptPreview();
+        else StartStoreImport(id);
     }
 
     private async void StartStoreImport(string id)
     {
         if (managingExtensions || closing || isPrivate) return;
         if (id == ChromeStorePackage.BrowsecId) { UseBrowsec(); return; }
-        if (id == ChromeStorePackage.ChatGptBrowserControlId) { ShowChatGptCompatibility(); return; }
         managingExtensions = storeImportBusy = true;
         ShowStoreImportResult("Downloading and verifying the signed extension…");
         try
@@ -135,14 +137,23 @@ public partial class BrowserWindow
             managingExtensions = storeImportBusy = false;
             if (!closing) ScheduleChromeState();
         }
+        if (!closing && id == ChromeStorePackage.ChatGptBrowserControlId && library.ExtensionFolders.ContainsKey(id))
+            OpenStoreExtensionDetails(id);
     }
 
     private void OpenChatGptGuide() => NewTab("https://learn.chatgpt.com/docs/chrome-extension");
 
-    private void ShowChatGptCompatibility()
+    private void ShowChatGptPreview()
     {
-        DisplayChromePanel("ChatGPT browser control", [new("Open OpenAI’s setup guide", "", OpenChatGptGuide)],
-            "The ChatGPT desktop app supports Chrome, Edge, Brave, Opera and Vivaldi for browser control. Luxi’s WebView2 profile is outside that integration.");
+        if (isPrivate || closing) return;
+        if (library.ExtensionFolders.ContainsKey(ChromeStorePackage.ChatGptBrowserControlId))
+        {
+            OpenStoreExtensionDetails(ChromeStorePackage.ChatGptBrowserControlId);
+            return;
+        }
+        DisplayChromePanel("ChatGPT extension preview",
+            [new("Review permissions and install", "", () => StartStoreImport(ChromeStorePackage.ChatGptBrowserControlId)),
+             new("Open OpenAI’s setup guide", "", OpenChatGptGuide)], ChatGptPreviewHelp);
     }
 
     private void ShowStoreImportResult(string message)
