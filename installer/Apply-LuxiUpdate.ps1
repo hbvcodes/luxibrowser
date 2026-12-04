@@ -123,7 +123,8 @@ try {
     $registration = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}_is1'
     $registered = Get-ItemProperty -LiteralPath $registration -ErrorAction SilentlyContinue
     if ($registered -and [string]::Equals(([string] $registered.InstallLocation).TrimEnd('\'), $root, [StringComparison]::OrdinalIgnoreCase)) {
-        Set-ItemProperty -LiteralPath $registration -Name DisplayVersion -Value $Version.ToString(3) -ErrorAction SilentlyContinue
+        $display = [Diagnostics.FileVersionInfo]::GetVersionInfo($browser).ProductVersion.Split('+')[0]
+        Set-ItemProperty -LiteralPath $registration -Name DisplayVersion -Value $display -ErrorAction SilentlyContinue
     }
     Write-Output "Updated Luxi in place to $($Version.ToString(3))."
 }

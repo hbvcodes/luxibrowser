@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,6 +16,8 @@ internal static class ReleaseUpdates
     private static readonly HttpClient Client = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     internal static Version CurrentVersion => typeof(App).Assembly.GetName().Version!;
+    internal static bool IsBeta => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+        .InformationalVersion.Split('+', 2)[0].EndsWith("-beta", StringComparison.Ordinal);
     internal sealed record Update(Version Version, Uri Package, long Size, byte[] Digest);
     internal sealed record StagedUpdate(string Package, Version Version, string Sha256);
     private sealed record Release(
@@ -26,25 +29,44 @@ internal static class ReleaseUpdates
     internal static async Task<Update?> Check(Version installed)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases/latest");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases?per_page=30");
         request.Headers.UserAgent.ParseAdd("LuxiBrowser/" + CurrentVersion.ToString(3));
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         using var response = await Client.SendAsync(request, timeout.Token);
         response.EnsureSuccessStatusCode();
         await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
-        var release = await JsonSerializer.DeserializeAsync<Release>(body, GitHubJson, timeout.Token);
-        if (release is null || release.Draft || release.Prerelease || release.Tag is not { Length: > 1 } tag ||
-            tag[0] != 'v' || !Version.TryParse(tag[1..], out var version) || version.Build < 0 || version.Revision >= 0)
-            throw new InvalidDataException("GitHub did not return a supported stable Luxi release.");
-        if (new Version(version.Major, version.Minor, version.Build, 0) <= installed) return null;
+        var releases = await JsonSerializer.DeserializeAsync<Release[]>(body, GitHubJson, timeout.Token)
+            ?? throw new InvalidDataException("GitHub did not return a Luxi release list.");
+        var candidate = releases.Where(release => !release.Draft && release.Prerelease == IsBeta)
+            .Select(release => (Release: release, Version: ParseReleaseVersion(release.Tag, IsBeta)))
+            .Where(item => item.Version is not null)
+            .OrderByDescending(item => item.Version)
+            .FirstOrDefault();
+        if (candidate.Version is not { } version)
+            throw new InvalidDataException(IsBeta ? "GitHub did not return a Luxi beta release." : "GitHub did not return a stable Luxi release.");
+        if (version <= installed) return null;
 
+        var release = candidate.Release;
         var asset = release.Assets?.FirstOrDefault(item => item.Name == PackageName && item.State == "uploaded");
-        string expected = $"https://github.com/{Repository}/releases/download/{tag}/{PackageName}";
+        string expected = $"https://github.com/{Repository}/releases/download/{release.Tag}/{PackageName}";
         var digest = asset?.Digest;
         if (asset is null || asset.Size is <= 0 or > MaxPackageSize || asset.DownloadUrl != expected ||
             digest is not { Length: 71 } || !digest.StartsWith("sha256:", StringComparison.Ordinal))
             throw new InvalidDataException("The GitHub release lacks a verified in-place update package.");
         return new Update(version, new Uri(expected), asset.Size, Convert.FromHexString(digest[7..]));
+    }
+
+    private static Version? ParseReleaseVersion(string? tag, bool beta)
+    {
+        const string betaSuffix = "-beta";
+        if (tag is not { Length: > 1 } || tag[0] != 'v') return null;
+        if (beta)
+        {
+            if (!tag.EndsWith(betaSuffix, StringComparison.Ordinal)) return null;
+            tag = tag[..^betaSuffix.Length];
+        }
+        return Version.TryParse(tag[1..], out var version) && version.Build >= 0 && version.Revision < 0
+            ? new Version(version.Major, version.Minor, version.Build, 0) : null;
     }
 
     internal static async Task<StagedUpdate> Download(Update update, IProgress<int> progress)
@@ -108,10 +130,10 @@ public partial class BrowserWindow
             var update = await ReleaseUpdates.Check(ReleaseUpdates.CurrentVersion);
             if (closing) return;
             if (update is null)
-                ShowUpdatePanel([], $"Luxi {ReleaseUpdates.CurrentVersion.ToString(3)} is up to date.");
+                ShowUpdatePanel([], $"{(ReleaseUpdates.IsBeta ? "Luxi Beta" : "Luxi")} {ReleaseUpdates.CurrentVersion.ToString(3)} is up to date.");
             else
                 ShowUpdatePanel([new("Download update", "", () => DownloadUpdate(update))],
-                    $"Luxi {update.Version} is available.");
+                    $"{(ReleaseUpdates.IsBeta ? "Luxi Beta" : "Luxi")} {update.Version.ToString(3)} is available.");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or FormatException or JsonException or OperationCanceledException)
         {

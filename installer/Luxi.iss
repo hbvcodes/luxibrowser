@@ -1,10 +1,10 @@
-#define LuxiVersion "1.1.2"
+#define LuxiVersion "0.0.1"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}
 AppName=Luxi Browser
-AppVersion={#LuxiVersion}
-AppVerName=Luxi Browser {#LuxiVersion}
+AppVersion={#LuxiVersion}-beta
+AppVerName=Luxi Beta {#LuxiVersion}
 VersionInfoVersion={#LuxiVersion}
 DefaultDirName={localappdata}\Programs\Luxi Browser
 PrivilegesRequired=lowest
@@ -12,7 +12,7 @@ ArchitecturesAllowed=x64os
 MinVersion=10.0.19041
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=setup
+OutputBaseFilename=luxibrowsersetup
 SetupIconFile=..\Assets\Luxi.ico
 UninstallDisplayIcon={app}\LuxiBrowser.exe
 CloseApplications=yes

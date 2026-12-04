@@ -40,7 +40,7 @@ try {
     if (!$PatchOnly) {
         & $Iscc installer/Luxi.iss
         if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
-        Get-FileHash dist/setup.exe -Algorithm SHA256
+        Get-FileHash dist/luxibrowsersetup.exe -Algorithm SHA256
     }
 }
 finally {
