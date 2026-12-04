@@ -19,6 +19,7 @@ public partial class BrowserWindow
 
     private List<ActionRow> ExtensionImportRows() =>
     [
+        new("Install from Chrome Web Store", "Listing link or extension ID", ImportStoreExtension),
         new("Import from Chrome", "Installed folder", () => LoadExtension(importFromChrome: true)),
         new("Load unpacked", "Choose a folder", () => LoadExtension(importFromChrome: false))
     ];
@@ -77,7 +78,7 @@ public partial class BrowserWindow
                 .Select(extension => (extension.Id, extension.Name, extension.IsEnabled)).ToArray();
         });
         if (closing) return;
-        SetBrowsecState(extensions.Where(extension => extension.Id == BrowsecPackage.Id)
+        SetBrowsecState(extensions.Where(extension => extension.Id == ChromeStorePackage.BrowsecId)
             .Select(extension => (bool?)extension.IsEnabled).FirstOrDefault());
         ScheduleChromeState();
         var rows = ExtensionImportRows();
@@ -85,8 +86,8 @@ public partial class BrowserWindow
             .Select(extension => new ActionRow(extension.Name, extension.IsEnabled ? "Enabled" : "Disabled",
                 () => ShowExtensionDetails(extension.Id, extension.Name, extension.IsEnabled))));
         DisplayChromePanel("Extensions", rows, extensions.Length == 0
-            ? "Select an extension’s version folder containing manifest.json. For a Web Store extension, install it in Chrome first."
-            : "Extensions run in ordinary windows. Proxy and VPN behavior depends on the extension.");
+            ? "Install a signed Chrome Web Store package or choose a folder containing manifest.json."
+            : "Extensions run in ordinary windows. Compatibility depends on the APIs each extension uses.");
     }
 
     private void LoadExtension(bool importFromChrome) => RunExtensionAction(async () =>
@@ -103,11 +104,7 @@ public partial class BrowserWindow
         if (picker.ShowDialog(this) != true) { await RefreshExtensions(); return; }
         string folder = picker.FolderName;
         var manifest = ReadExtensionManifest(folder);
-        string permissions = manifest.Permissions.Count == 0 ? "No permissions listed in the manifest."
-            : "Requested permissions and sites:\n" + string.Join("\n", manifest.Permissions);
-        string warning = manifest.CanChangeProxy
-            ? "\n\nThis extension can change how Luxi routes browsing traffic." : "";
-        if (PromptInChrome("Load " + manifest.Name + "?", permissions + warning, confirmOnly: true) is null)
+        if (PromptInChrome("Load " + manifest.Name + "?", ExtensionPermissionSummary(manifest), confirmOnly: true) is null)
         {
             if (!closing) await RefreshExtensions();
             return;
@@ -197,7 +194,7 @@ public partial class BrowserWindow
         using var file = manifest.OpenRead();
         using var document = JsonDocument.Parse(file);
         var root = document.RootElement;
-        string name = GetManifestString(root, "name") ?? Path.GetFileName(folder);
+        string name = ResolveExtensionName(folder, root);
         string? popup = null;
         foreach (string member in new[] { "action", "browser_action", "page_action" })
             if (root.TryGetProperty(member, out var property) && GetManifestString(property, "default_popup") is { Length: > 0 } path)
@@ -219,11 +216,47 @@ public partial class BrowserWindow
 
         ReadPermissions(root, "permissions");
         ReadPermissions(root, "host_permissions");
+        ReadPermissions(root, "optional_permissions");
+        ReadPermissions(root, "optional_host_permissions");
         if (root.TryGetProperty("content_scripts", out var scripts) && scripts.ValueKind == JsonValueKind.Array)
             foreach (var script in scripts.EnumerateArray()) ReadPermissions(script, "matches");
         string[] preview = permissions.Order().Take(20).ToArray();
         return new ExtensionManifest(name, popup, options, permissions.Count > preview.Length
             ? [.. preview, $"and {permissions.Count - preview.Length} more"] : preview, permissions.Contains("proxy"));
+    }
+
+    private static string ExtensionPermissionSummary(ExtensionManifest manifest)
+    {
+        string permissions = manifest.Permissions.Count == 0 ? "This extension lists no permissions."
+            : "Requested and optional permissions\n" + string.Join("\n", manifest.Permissions);
+        return manifest.CanChangeProxy ? permissions + "\n\nThis extension can change how Luxi routes browsing traffic." : permissions;
+    }
+
+    private static string ResolveExtensionName(string folder, JsonElement manifest)
+    {
+        string name = GetManifestString(manifest, "name") ?? "Chrome extension";
+        if (name.StartsWith("__MSG_", StringComparison.Ordinal) && name.EndsWith("__", StringComparison.Ordinal) &&
+            name.Length > 8 && GetManifestString(manifest, "default_locale") is { Length: > 0 and <= 30 } locale &&
+            locale.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        {
+            var messages = new FileInfo(Path.Combine(folder, "_locales", locale, "messages.json"));
+            if (messages.Exists && messages.Length <= 1024 * 1024)
+            {
+                using var input = messages.OpenRead();
+                using var local = JsonDocument.Parse(input);
+                string key = name[6..^2];
+                if (local.RootElement.ValueKind == JsonValueKind.Object)
+                    foreach (var item in local.RootElement.EnumerateObject())
+                        if (item.Name.Equals(key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            name = GetManifestString(item.Value, "message") ?? "Chrome extension";
+                            break;
+                        }
+            }
+        }
+        string title = string.Concat(name.Where(c => !char.IsControl(c) && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)).Trim();
+        return title.Length == 0 || title.StartsWith("__MSG_", StringComparison.Ordinal)
+            ? "Chrome extension" : title[..Math.Min(120, title.Length)];
     }
 
     private static void CopyExtensionFolder(string source, string target, bool root = false)

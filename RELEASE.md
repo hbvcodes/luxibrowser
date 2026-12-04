@@ -1,4 +1,12 @@
-# Luxi Beta 0.0.1
+# Luxi Beta 0.0.2
+
+- **Add to Luxi** appears beside the address bar on Chrome Web Store extension listings. Luxi verifies the signed package and asks for permission before installing it. You can also paste a listing link into the Extensions Store.
+- **Passwords and passkeys** adds WebView2 password-save prompts and autofill in regular windows, a password reset action, and a shortcut to Windows passkey settings.
+- Browsec remains available from the store. Some Chrome extensions rely on browser APIs that WebView2 lacks. OpenAI’s ChatGPT browser-control extension still requires a browser on its supported list.
+
+Open **Browser menu → Check for updates** in Luxi Beta 0.0.1 to update in place. For a fresh installation, use the installer from the 0.0.1 release first.
+
+## Included from 0.0.1
 
 This Windows x64 beta includes the current Luxi Browser features.
 
@@ -8,6 +16,4 @@ This Windows x64 beta includes the current Luxi Browser features.
 - Faster first-page startup and in-place updates through **Browser menu → Check for updates**.
 - A Windows uninstall option to remove Luxi’s local profile, settings, bookmarks, history, and extensions.
 
-Run luxibrowsersetup.exe to install the beta or switch an existing Luxi installation to the beta channel. The Windows installer keeps your existing Luxi profile. Future beta updates use luxi-update-win-x64.zip automatically from inside Luxi.
-
-The installer is unsigned. It targets x64 Windows 10 build 19041 or later and Windows 11, and requires Microsoft Edge WebView2 Evergreen.
+Luxi targets x64 Windows 10 build 19041 or later and Windows 11, and requires Microsoft Edge WebView2 Evergreen.

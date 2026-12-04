@@ -287,6 +287,14 @@ function render(model) {
   store.querySelector('[data-command=store-manage]').disabled = model.privateWindow;
   show(byId('store-private-note'), model.privateWindow);
   byId('browsec-store-status').textContent = model.browsecStatus;
+  const listing = byId('store-current');
+  show(listing, model.storeListing);
+  listing.disabled = model.storeImportBusy || model.browsecState === 'busy';
+  listing.textContent = listing.disabled ? 'Checking…' : model.storeListingHelp ? 'Compatibility'
+    : model.storeListingInstalled ? 'Manage extension' : 'Add to Luxi';
+  listing.setAttribute('aria-label', listing.textContent);
+  byId('store-import').disabled = model.privateWindow || model.storeImportBusy;
+  byId('store-import-status').textContent = model.storeImportStatus;
   if (model.extensionStore && !old?.extensionStore) send('store-refresh');
   const downloads = byId('downloads-view');
   show(downloads, model.downloadsPage && !model.fullscreen && !visible(reader));
@@ -403,6 +411,7 @@ host.addEventListener('message', e => {
     closeMenus();
     promptId = message.id;
     byId('entry-title').textContent = message.title;
+    byId('entry-submit').textContent = message.submitLabel || 'OK';
     byId('entry-label').textContent = message.label;
     entryInput.value = message.initial;
     show(entryInput, !message.confirmOnly);

@@ -134,6 +134,7 @@ public partial class BrowserWindow
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsBuiltInErrorPageEnabled = true;
         core.Settings.AreDevToolsEnabled = false;
+        ConfigurePasswords(core);
         bool firstNavigation = true;
         bool restoring = !tab.RecordNextNavigation;
         tab.RecordNextNavigation = false;

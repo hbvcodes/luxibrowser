@@ -209,6 +209,7 @@ public partial class BrowserWindow
         menu.Items.Add(Item("Session snapshots", ShowSnapshots));
         menu.Items.Add(Item("Performance", ShowPerformance, "Ctrl+Shift+M"));
         menu.Items.Add(Item("Settings", () => ShowSettings()));
+        if (!isPrivate) menu.Items.Add(Item("Passwords and passkeys", ShowCredentials));
         menu.Items.Add(Item("Check for updates", CheckForUpdates));
         menu.Items.Add(Item("Help and page map", ShowPageMap));
         menu.Items.Add(Item("About Luxi Browser", ShowAbout));
@@ -459,6 +460,7 @@ public partial class BrowserWindow
             new("Find in page", "Ctrl+F", FindInPage), new("Performance", "Ctrl+Shift+M", ShowPerformance),
             new("Extensions Store", "Browse extensions for Luxi", OpenExtensionStore),
             new("Extensions", "Load or manage unpacked browser extensions", ShowExtensions),
+            new("Passwords and passkeys", "", ShowCredentials),
             new("Workspaces", "", ShowWorkspaces), new("Appearance settings", "", () => ShowSettings("appearance")),
             new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup")),
             new("Page map", "", ShowPageMap)

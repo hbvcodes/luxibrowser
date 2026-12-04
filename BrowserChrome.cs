@@ -99,6 +99,8 @@ public partial class BrowserWindow
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = false;
+            core.Settings.IsGeneralAutofillEnabled = false;
             core.NavigationStarting += (_, e) => e.Cancel = e.Uri != ChromeAddress;
             core.FrameNavigationStarting += (_, e) => e.Cancel = true;
             core.NewWindowRequested += (_, e) => e.Handled = true;
@@ -181,6 +183,10 @@ public partial class BrowserWindow
             extensionStore = IsStoreVisible,
             storePane = comparison is null ? "" : IsStoreTab(active) ? "left" : "right",
             browsecState, browsecStatus,
+            storeImportStatus, storeImportBusy,
+            storeListing = !isPrivate && CurrentStoreListing is not null,
+            storeListingInstalled = CurrentStoreListing is { } id && library.ExtensionFolders.ContainsKey(id),
+            storeListingHelp = CurrentStoreListing == ChromeStorePackage.ChatGptBrowserControlId,
             downloadsPage = DownloadsVisible,
             downloadsPane = comparison is null ? "" : IsDownloadsTab(active) ? "left" : "right",
             splitRatio,
@@ -249,6 +255,9 @@ public partial class BrowserWindow
                 case "extensions-store": OpenExtensionStore(); break;
                 case "store-refresh": if (IsStoreVisible) RefreshExtensionStore(); break;
                 case "store-browsec": if (IsStoreVisible) UseBrowsec(); break;
+                case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
+                case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
+                case "store-current": UseCurrentStoreListing(); break;
                 case "downloads-refresh": SendDownloads(); break;
                 case "downloads-clear": if (DownloadsVisible) ClearDownloadHistory(); break;
                 case "downloads-cancel":
@@ -257,7 +266,7 @@ public partial class BrowserWindow
                     break;
                 case "store-manage": if (IsStoreVisible) ShowExtensions(); break;
                 case "store-chatgpt-help":
-                    if (IsStoreVisible) NewTab("https://learn.chatgpt.com/docs/chrome-extension");
+                    if (IsStoreVisible) OpenChatGptGuide();
                     break;
                 case "navigate": if (value.GetString() is { Length: <= 8192 } input) Navigate(input); break;
                 case "dial-navigate":
@@ -330,6 +339,7 @@ public partial class BrowserWindow
             case "performance": ShowPerformance(); break;
             case "extensions": ShowExtensions(); break;
             case "updates": CheckForUpdates(); break;
+            case "credentials": ShowCredentials(); break;
             case "settings":
                 if (!isPrivate) ShowSettings();
                 break;
@@ -340,13 +350,13 @@ public partial class BrowserWindow
         }
     }
 
-    private string? PromptInChrome(string title, string label, string initial = "", bool confirmOnly = false)
+    private string? PromptInChrome(string title, string label, string initial = "", bool confirmOnly = false, string submitLabel = "OK")
     {
         if (!chromeReady || closing || promptFrame is not null) return null;
         var frame = new DispatcherFrame();
         promptFrame = frame;
         promptAnswer = null;
-        SendChrome(new { type = "prompt", id = ++promptSequence, title, label, initial, confirmOnly });
+        SendChrome(new { type = "prompt", id = ++promptSequence, title, label, initial, confirmOnly, submitLabel });
         try
         {
             Dispatcher.PushFrame(frame);

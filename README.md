@@ -1,12 +1,18 @@
 # Luxi Browser
 
-Luxi Beta 0.0.1 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.0.2 is a dark Windows desktop browser built in C# and WPF with the Microsoft Edge WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 ## Extensions
 
-Open **Browser menu → Extensions Store** or enter `luxi://extensions`. In a regular window, choose **Install Browsec** to download and verify the official Chrome Web Store package. Choose **Open controls** to open Browsec’s popup for connection and location settings. Browsec may ask you to review its terms on first use.
+Open **Browser menu → Extensions Store** or enter `luxi://extensions`. On a Chrome Web Store listing, use **Add to Luxi** beside the address bar. You can also paste a listing link or extension ID into the Extensions Store. Luxi verifies the Chrome Web Store and developer signatures before asking you to review the extension’s permissions.
 
-Use **Manage extensions** to enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. Browser extension support depends on the APIs each extension uses. Automatic Chrome Web Store updates are unavailable. Luxi is outside the published compatibility list for ChatGPT’s browser-control extension.
+Choose **Install Browsec** in the store and **Open controls** for its connection and location settings. Browsec may ask you to review its terms on first use.
+
+Use **Manage extensions** to open controls, enable, disable, or remove an extension. You can also import installed extensions from Chrome or choose an unpacked folder containing `manifest.json`. WebView2 compatibility depends on the browser APIs each extension uses. Automatic Chrome Web Store updates are unavailable. Luxi is outside the published compatibility list for OpenAI’s ChatGPT browser-control extension. The store links to the official setup guide.
+
+## Passwords and passkeys
+
+Open **Browser menu → Passwords and passkeys** to control password saving, delete saved passwords from the current Luxi profile, or open Windows passkey settings. Regular tabs use WebView2’s native save prompts and autofill. Private tabs disable password saving. Sites that offer passkeys use the operating system’s authenticator flow, with Windows Hello or another available provider. The selected provider stores the passkey.
 
 Luxi includes Speed Dial, bookmarks and history, workspaces, horizontal and vertical tabs, Split View and Quick Compare, downloads, private windows, reader view, a reading list, session snapshots, and keyboard tab search. Middle-click a tab to close it. Press **Ctrl+Shift+P** for the command palette or **Ctrl+Shift+M** for the performance panel.
 

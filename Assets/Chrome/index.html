@@ -198,6 +198,7 @@
 
         <!-- Right Quick Action Pills: Command Palette, Split View, Bookmark, Browser Menu -->
         <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="store-current" data-command="store-current" class="hidden store-button store-primary" aria-label="Add to Luxi">Add to Luxi</button>
           <button type="button" data-command="palette" title="Command palette (Ctrl+Shift+P)" class="liquid-pill px-2.5 py-1.5 rounded-pill flex items-center gap-1.5 text-[12px] text-ink-muted hover:text-ink">
             <span class="material-symbols-outlined text-[16px] text-lavender" aria-hidden="true">manage_search</span>
             <span class="hidden md:inline font-mono text-[11px]">Ctrl+Shift+P</span>
@@ -270,6 +271,7 @@
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
               </button>
               <button type="button" data-command="extensions-store" class="mini-row">Extensions Store</button>
+              <button type="button" data-panel="credentials" class="mini-row">Passwords and passkeys</button>
               <button type="button" data-panel="updates" class="mini-row">Check for updates</button>
             </div>
           </div>
@@ -424,6 +426,15 @@
             <p id="store-private-note" class="hidden mini-note">Open a regular Luxi window to install or manage extensions.</p>
             <div class="store-cards">
               <article class="liquid-glass-strong rounded-panel store-card">
+                <h2>Chrome Web Store</h2>
+                <p>Open an extension listing and choose Add to Luxi in the toolbar, or paste its link here.</p>
+                <div class="store-actions">
+                  <button type="button" class="store-button store-primary" data-command="store-browse">Browse store</button>
+                  <button type="button" id="store-import" class="store-button" data-command="store-import">Paste a listing link</button>
+                </div>
+                <p id="store-import-status" class="mini-note" role="status" aria-live="polite"></p>
+              </article>
+              <article class="liquid-glass-strong rounded-panel store-card">
                 <h2>Browsec VPN</h2>
                 <p>Route Luxi’s browsing traffic through Browsec. Open its controls to start the VPN and choose a location.</p>
                 <button type="button" id="browsec-button" class="store-button store-primary" data-command="store-browsec">Install Browsec</button>
@@ -511,7 +522,7 @@
       <input id="entry-input" type="text" autocomplete="off" class="liquid-pill rounded-pill w-full px-3 py-2 text-[13px]">
       <div class="flex justify-end gap-2 mt-4">
         <button type="button" id="entry-cancel" class="liquid-pill rounded-pill px-4 py-1.5 text-[13px]">Cancel</button>
-        <button type="submit" class="rounded-pill bg-lavender text-obsidian px-4 py-1.5 text-[13px]">OK</button>
+        <button type="submit" id="entry-submit" class="rounded-pill bg-lavender text-obsidian px-4 py-1.5 text-[13px]">OK</button>
       </div>
     </form>
   </div>

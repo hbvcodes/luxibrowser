@@ -57,7 +57,11 @@ input[type=search]::-webkit-search-results-button,input[type=search]::-webkit-se
 .store-button:hover:enabled{background:#ffffff25}
 .store-button:disabled{opacity:.45}
 .store-button.store-primary:enabled{background:#fff;color:#050507}
-#browsec-store-status:empty{display:none}
+.store-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+#store-current{white-space:nowrap;min-height:32px}
+#address-input{min-width:0}
+#entry-label{white-space:pre-line;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+#browsec-store-status:empty,#store-import-status:empty{display:none}
 .download-item{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.55rem;padding:.75rem 1rem}
 .download-item p{overflow-wrap:anywhere}
 .download-item small{display:block;margin-top:.2rem;color:#b4b4bc;font-family:"JetBrains Mono",monospace}
