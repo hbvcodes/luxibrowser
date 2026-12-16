@@ -146,8 +146,21 @@ public partial class BrowserWindow
     private void FocusChromeAddress()
     {
         if (!htmlChrome) { address.Focus(); address.SelectAll(); return; }
+        if (chromePanel?.Palette == true) CloseChromePanel();
         chromeView?.Focus();
         SendChrome(new { type = "focus-address" });
+    }
+
+    private void FocusSpeedDial()
+    {
+        if (fullscreen) ToggleFullscreen();
+        if (!htmlChrome) { FocusChromeAddress(); return; }
+        if (!chromeReady || closing || promptFrame is not null) return;
+        if (chromePanel?.Palette == true) CloseChromePanel();
+        chromeView?.Focus();
+        // Render the new tab before focusing it. Never refocus on timer-driven updates.
+        chromeUpdate.Stop();
+        SendChromeState(focusDial: true);
     }
 
     private void ScheduleChromeState()
@@ -161,7 +174,7 @@ public partial class BrowserWindow
         core.PostWebMessageAsJson(JsonSerializer.Serialize(message));
     }
 
-    private void SendChromeState()
+    private void SendChromeState(bool focusDial = false)
     {
         if (!chromeReady) return;
         var core = CurrentCore();
@@ -173,12 +186,16 @@ public partial class BrowserWindow
                 title = link.Title, url = link.Url, editable = true, index
             });
         var url = focused?.Data.Url ?? "";
+        var dialTab = focused?.Data.Url.Length == 0 ? focused :
+            active?.Data.Url.Length == 0 ? active : comparison?.Data.Url.Length == 0 ? comparison : null;
         var data = new
         {
+            focusDial, dialId = dialTab?.InstanceId, focusedId = focused?.InstanceId,
+            openDials = tabs.Where(tab => tab.Data.Url.Length == 0).Select(tab => tab.InstanceId),
             workspace, workspaces = workspaces.Select((name, index) => new { name, index, count = tabs.Count(t => t.Data.Workspace == name) }),
             tabs = tabs.Select((tab, index) => new
             {
-                id = index, title = tab.Data.Title, url = tab.Data.Url, description = Describe(tab),
+                id = index, instanceId = tab.InstanceId, title = tab.Data.Title, url = tab.Data.Url, description = Describe(tab),
                 pinned = tab.Data.Pinned, keep = IsProtected(tab), active = tab == active || tab == comparison,
                 group = tab.Data.Group,
                 tab.Data.Workspace
@@ -186,7 +203,7 @@ public partial class BrowserWindow
             dial = isPrivate ? dial.Take(0) : dial,
             address = url, privateWindow = isPrivate, fullscreen,
             speedDial = active is null || active.Data.Url.Length == 0 || comparison?.Data.Url.Length == 0,
-            dialPane = comparison is null ? "" : active?.Data.Url.Length == 0 ? "left" : "right",
+            dialPane = comparison is null ? "" : dialTab == active ? "left" : "right",
             extensionStore = IsStoreVisible,
             storePane = comparison is null ? "" : IsStoreTab(active) ? "left" : "right",
             storeImportStatus, storeImportBusy,
@@ -239,7 +256,12 @@ public partial class BrowserWindow
                 command.ValueKind != JsonValueKind.String || !message.TryGetProperty("value", out var value)) return;
             switch (command.GetString())
             {
-                case "ready": chromeReady = true; SendChromeAppearance(); SendChromeState(); return;
+                case "ready":
+                    chromeReady = true;
+                    SendChromeAppearance();
+                    if (focused?.Data.Url.Length == 0) FocusSpeedDial();
+                    else SendChromeState();
+                    return;
                 case "layout": SetChromeLayout(value); return;
                 case "suggest": SuggestChrome(value); return;
                 case "tab-menu": ShowChromeTabMenu(value); return;
@@ -275,17 +297,31 @@ public partial class BrowserWindow
                     break;
                 case "store-manage": if (IsStoreVisible) ShowExtensions(); break;
                 case "navigate": if (value.GetString() is { Length: <= 8192 } input) Navigate(input); break;
+                case "open-input":
+                    if (value.GetString() is { Length: > 0 and <= 8192 } text && Resolve(text) is { } target)
+                        NewTab(target);
+                    break;
+                case "dial-background":
+                    if (!isPrivate && value.GetString() is { } link &&
+                        (library.Bookmarks.Any(item => item.Url == link) || DefaultDial.Any(item => item.Link.Url == link)))
+                        NewTab(link, foreground: false);
+                    break;
+                case "move-dial": MoveChromeDial(value); break;
                 case "dial-navigate":
                     if (value.GetString() is { Length: <= 8192 } dialInput)
                     {
-                        if (active is { Data.Url.Length: 0 } blank) FocusTab(blank);
-                        else if (comparison is { Data.Url.Length: 0 } otherBlank) FocusTab(otherBlank);
+                        if (focused?.Data.Url.Length != 0)
+                        {
+                            if (active is { Data.Url.Length: 0 } blank) FocusTab(blank);
+                            else if (comparison is { Data.Url.Length: 0 } otherBlank) FocusTab(otherBlank);
+                            else return;
+                        }
                         Navigate(dialInput);
                     }
                     break;
                 case "new": NewTab(); break;
                 case "private": new BrowserWindow(true).Show(); break;
-                case "recent": ReopenTab(); break;
+                case "recent": ShowRecentlyClosed(); break;
                 case "back": if (CurrentCore() is { CanGoBack: true } backCore) backCore.GoBack(); break;
                 case "forward": if (CurrentCore() is { CanGoForward: true } forwardCore) forwardCore.GoForward(); break;
                 case "reload": CurrentCore()?.Reload(); break;
@@ -299,6 +335,7 @@ public partial class BrowserWindow
                 case "find": FindInPage(); break;
                 case "zoom-in": Zoom(.1); break;
                 case "zoom-out": Zoom(-.1); break;
+                case "zoom-reset": ResetZoom(); break;
                 case "minimize": SystemCommands.MinimizeWindow(this); break;
                 case "maximize":
                     if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
@@ -361,6 +398,7 @@ public partial class BrowserWindow
         var frame = new DispatcherFrame();
         promptFrame = frame;
         promptAnswer = null;
+        chromeView?.Focus();
         SendChrome(new { type = "prompt", id = ++promptSequence, title, label, initial, confirmOnly, submitLabel });
         try
         {
@@ -422,6 +460,8 @@ public partial class BrowserWindow
             !value.TryGetProperty("generation", out var version) || !version.TryGetInt32(out int generation)) return;
         var link = library.Bookmarks[index];
         var menu = new ContextMenu();
+        menu.Items.Add(Item("Open in background", () => NewTab(link.Url, false)));
+        menu.Items.Add(Item("Bookmark options", () => ShowSavedLinkOptions(link, false, false)));
         menu.Items.Add(Item("Move earlier", () => MoveDial(link, -1)));
         menu.Items.Add(Item("Move later", () => MoveDial(link, 1)));
         menu.Items.Add(Item("Remove shortcut", () => { library.Bookmarks.Remove(link); Changed(); UpdateHost(); }));
@@ -429,6 +469,14 @@ public partial class BrowserWindow
         chromeMenuGeneration = generation;
         var items = ReadChromeMenu(menu.Items);
         SendChrome(new { type = "tab-menu", generation, items });
+    }
+
+    private void MoveChromeDial(JsonElement value)
+    {
+        if (isPrivate || !value.TryGetProperty("from", out var from) || !value.TryGetProperty("to", out var to)) return;
+        int start = library.Bookmarks.FindIndex(item => item.Url == from.GetString());
+        int end = library.Bookmarks.FindIndex(item => item.Url == to.GetString());
+        if (start >= 0 && end >= 0 && start != end) MoveDial(library.Bookmarks[start], end - start);
     }
 
     private List<object> ReadChromeMenu(ItemCollection entries)
@@ -479,10 +527,11 @@ public partial class BrowserWindow
         if (!sameLive) CloseChromePanel(notify: false);
         int generation = sameLive ? chromePanel!.Generation : ++chromeGeneration;
         chromePanel = new Interaction(generation, title, rows, help, title == "Command palette", live, empty, metrics);
+        if (chromePanel.Palette) chromeView?.Focus();
         var data = new
         {
             generation, title, help, palette = chromePanel.Palette, live, empty, metrics,
-            rows = rows.Select((row, index) => new { title = row.Title, detail = row.Detail, index })
+            rows = rows.Select((row, index) => new { title = row.Title, detail = row.Detail, index, options = row.Options is not null })
         };
         SendChrome(new { type = "panel", data });
     }
@@ -490,7 +539,10 @@ public partial class BrowserWindow
     private void RunChromeRow(JsonElement value)
     {
         if (chromePanel is not { } panel || !GetChromeAction(value, panel.Generation, panel.Rows.Count, out int index)) return;
-        var action = panel.Rows[index].Run;
+        var row = panel.Rows[index];
+        var action = value.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.True
+            ? row.Options : row.Run;
+        if (action is null) return;
         if (!panel.Live) CloseChromePanel(notify: false);
         action();
     }

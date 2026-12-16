@@ -1,6 +1,18 @@
 # Luxi Browser
 
-Luxi Beta 0.0.8 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its Stitch-based HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.0.9 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+
+## Quick start
+
+Press **Ctrl+T** or click **+** and start typing. The cursor goes straight to Speed Dial. Each open Speed Dial keeps its unfinished search in memory until you navigate away, close the tab or quit. **Ctrl+L** selects the address bar. **Alt+Enter** opens your input in a new tab.
+
+Try `(42 + 8) / 2`, `20% of 80` or `5 km to mi`. Speed Dial previews the result locally as you type. Choose **Use result** to continue with it. Pressing **Enter** still submits a normal search. Prefix a query with `!yt`, `!w`, `!gh`, `!maps` or `!img` to search YouTube, Wikipedia, GitHub, Google Maps or Google Images.
+
+Drag saved shortcuts to reorder them. Middle-click or Ctrl+click a shortcut to open it in the background. In **Bookmarks** and **Reading list**, use **⋯** beside a saved link to manage it or open it in Split View.
+
+Right-click a tab to duplicate, copy, mute, move or close related tabs. **Ctrl+1–8** selects by position and **Ctrl+9** selects the last tab. Use **Ctrl+Shift+T** for the last closed tab or **History → Recently closed** to choose one. Find more shortcuts in **Ctrl+Shift+P → Keyboard shortcuts**.
+
+For long articles, try **Browser menu → Reader view**. Choose Obsidian, Graphite or Paper. Use **W** to change line width, **+** and **−** to resize text, **0** to reset the size and **Esc** to leave. Formatting preferences are saved in regular windows.
 
 ## Extensions
 
@@ -47,6 +59,8 @@ dotnet build -c Release --source https://api.nuget.org/v3/index.json
 ```
 
 Pass `-Dotnet` or `-Iscc` to use non-default tool paths. The packaging script writes `dist/luxibrowsersetup.exe`, `dist/luxi-update-win-x64.zip`, and their SHA-256 checksums. The installer is unsigned. Use `-PatchOnly` for a patch release and `-IncludeRuntimeInUpdate` when changing the bundled .NET runtime.
+
+Run `node --test tools/quick-answer.test.cjs` for calculation checks. On Windows, run `dotnet run --project tools/SmokeTest -c Release -r win-x64 --self-contained true` to test the WPF and WebView2 interface in a separate temporary profile.
 
 For each beta release, commit and push the release source to GitHub, tag that commit with the matching `vX.Y.Z-beta` version, and mark it as a prerelease. Attach the tested `luxi-update-win-x64.zip` for in-place updates and `luxibrowsersetup.exe` for new installations.
 

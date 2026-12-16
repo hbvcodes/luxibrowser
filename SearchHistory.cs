@@ -17,6 +17,8 @@ public partial class BrowserWindow
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return false;
+        if (SearchShortcuts.Any(shortcut => address.StartsWith(shortcut.Prefix, StringComparison.OrdinalIgnoreCase)))
+            return true;
         string host = uri.IdnHost;
         if (((host is "www.google.com" or "google.com" or "www.google.co.uk" or "google.co.uk" or "www.bing.com" or "bing.com")
              && uri.AbsolutePath == "/search") ||
@@ -47,9 +49,10 @@ public partial class BrowserWindow
     {
         if (isPrivate || !ConfirmHistoryDeletion(
             searchOnly ? "Clear search history?" : "Clear browsing history?",
-            searchOnly ? "Remove searches from Luxi’s History and address bar suggestions?"
-                : "Remove all page visits and searches? Bookmarks, downloads, cookies and saved sign-ins are kept.")) return;
+            searchOnly ? "Remove searches from History, Recently closed and address suggestions?"
+                : "Clear visits, searches and recently closed tabs? Bookmarks, downloads, cookies and saved sign-ins are kept.")) return;
         searchHistoryGeneration++;
+        ForgetClosedTabs(searchOnly);
         if (searchOnly) library.History.RemoveAll(IsSearchHistoryEntry);
         else
         {

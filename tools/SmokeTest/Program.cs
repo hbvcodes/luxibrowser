@@ -1,0 +1,207 @@
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Input;
+using Luxi;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+// Runs the real chrome and its message bridge with a fresh, disposable profile.
+// No global keystrokes, user accounts, external websites or desktop installation.
+internal static class Program
+{
+    private static readonly string Profile = Path.Combine(Path.GetTempPath(), "LuxiSmoke-" + Guid.NewGuid().ToString("N"));
+    private const BindingFlags NonPublic = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static BrowserWindow window = null!;
+    private static WebView2CompositionControl View => Field<WebView2CompositionControl>("chromeView");
+    private static T Field<T>(string name) => (T)typeof(BrowserWindow).GetField(name, NonPublic)!.GetValue(window)!;
+    private static object? Call(string name, params object[] args) => typeof(BrowserWindow).GetMethod(name, NonPublic)!.Invoke(window, args);
+    private static void Shortcut(Key key, bool shift = false) =>
+        Call("HandleShortcut", key, ModifierKeys.Control | (shift ? ModifierKeys.Shift : ModifierKeys.None));
+
+    [STAThread]
+    public static int Main()
+    {
+        Directory.CreateDirectory(Profile);
+        Environment.SetEnvironmentVariable("LUXI_DATA_DIR", Profile);
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        int result = 1;
+        app.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                File.WriteAllText(Path.Combine(Profile, "library.json"), JsonSerializer.Serialize(new LibraryData
+                {
+                    Bookmarks = [new("Alpha", "https://alpha.invalid/"), new("Beta", "https://beta.invalid/")],
+                    Reading = [new("First story", "https://first.invalid/")]
+                }));
+                await Test();
+                result = 0;
+            }
+            catch (Exception error) { Console.Error.WriteLine(error); }
+            finally
+            {
+                foreach (Window open in app.Windows.Cast<Window>().ToArray()) open.Close();
+                for (int i = 0; i < 80 && app.Windows.Count > 0; ++i) await Task.Delay(50);
+                app.Shutdown();
+            }
+        });
+        app.Run();
+        return result;
+    }
+
+    private static async Task Until(Func<Task<bool>> predicate, string name)
+    {
+        for (int i = 0; i < 180; i++)
+        {
+            if (await predicate()) { Console.WriteLine("PASS " + name); return; }
+            await Task.Delay(50);
+        }
+        throw new Exception("Timed out waiting for " + name);
+    }
+
+    private static Task<string> Js(string script) => View.CoreWebView2.ExecuteScriptAsync(script);
+    private static Task Expect(string script, string name) => Until(async () => await Js("Boolean(" + script + ")") == "true", name);
+    private static async Task Capture(string name)
+    {
+        if (Environment.GetEnvironmentVariable("LUXI_TEST_SCREENSHOTS") is not { Length: > 0 } directory) return;
+        await Task.Delay(200);
+        using var image = File.Create(Path.Combine(directory, name + ".png"));
+        await View.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
+    }
+
+    private static async Task Open(bool isPrivate)
+    {
+        window = new BrowserWindow(isPrivate) { ShowInTaskbar = false, Left = -12000, Top = -12000 };
+        window.Show();
+        await Until(() => Task.FromResult(Field<bool>("chromeReady")), "Chrome ready");
+        await Expect("document.activeElement.id === 'dial-input' && !search.value && state.tabs.length === 1",
+            isPrivate ? "Private Speed Dial focus" : "Initial Speed Dial focus");
+    }
+
+    private static async Task Test()
+    {
+        await Open(false);
+        await Js("search.value = '5 km to mi'; search.dispatchEvent(new Event('input'))");
+        await Expect("byId('answer-value').textContent.startsWith('3.106')", "Local unit conversion");
+        await Capture("speed-dial");
+        await Js("byId('new-tab').click()");
+        await Expect("state.tabs.length === 2 && document.activeElement === search && search.value === ''", "Plus button focuses an empty search");
+        Shortcut(Key.L);
+        await Expect("document.activeElement === address", "Ctrl+L still targets address");
+        Shortcut(Key.T);
+        await Expect("state.tabs.length === 3 && document.activeElement === search && !search.value", "Ctrl+T focuses Speed Dial");
+        Shortcut(Key.D1);
+        await Expect("document.activeElement === search && search.value === '5 km to mi'", "Draft belongs to original tab");
+        await Js("byId('answer-use').click()");
+        await Expect("search.value.endsWith(' mi') && document.activeElement === search", "Use local result");
+        await Js("dialGrid.firstElementChild.dispatchEvent(new MouseEvent('auxclick', {button:1}))");
+        await Expect("state.tabs.length === 4 && state.tabs[0].active && search.value.endsWith(' mi')", "Middle click opens shortcut in background");
+        await Js("address.focus(); address.value='unfinished'; send('move-dial',{from:state.dial[0].url,to:state.dial[1].url})");
+        await Expect("state.dial[0].title === 'Beta' && document.activeElement === address && address.value === 'unfinished'", "Reorder preserves address edit and focus");
+        await Js("document.querySelector('#browser-menu [data-command=new]').click()");
+        await Expect("state.tabs.length === 5 && !search.value && document.activeElement === search", "Menu opens focused Speed Dial");
+        Shortcut(Key.K, true);
+        await Expect("state.tabs.length === 6 && state.tabs[5].active", "Duplicate next to current tab");
+        Shortcut(Key.Tab, true);
+        await Expect("state.tabs[4].active", "Cycle backwards");
+        Shortcut(Key.W);
+        await Expect("state.tabs.length === 5", "Close tab");
+        await Js("document.querySelector('[data-command=recent]').click()");
+        await Expect("byId('panel-title').textContent === 'Recently closed tabs' && byId('panel-results').children.length === 1", "Closed tab picker");
+        await Js("byId('panel-results').querySelector('button').click()");
+        await Expect("state.tabs.length === 6 && document.activeElement === search", "Selective reopen");
+        Shortcut(Key.P, true);
+        await Expect("document.activeElement === paletteInput", "Palette focus");
+        await Js("paletteInput.value='New tab'; paletteInput.dispatchEvent(new Event('input')); paletteInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
+        await Expect("state.tabs.length === 7 && document.activeElement === search", "New tab from palette");
+        await Expect("byId('new-tab').getBoundingClientRect().right < innerWidth && byId('tab-strip').scrollWidth > byId('tab-strip').clientWidth && byId('new-tab').parentNode === byId('tab-anchor')", "Plus remains visible on overflowing strip");
+        await Js("document.querySelector('[data-panel=reading]').click()");
+        await Expect("document.querySelector('.saved-link-options') && byId('panel-title').textContent === 'Reading list'", "Reading list");
+        await Js("document.querySelector('.saved-link-options').click()");
+        await Expect("byId('panel-title').textContent === 'Saved page'", "Saved link options");
+        await Js("document.querySelector('[aria-label=\"Mark as read\"]').click()");
+        await Expect("byId('panel-title').textContent === 'Reading list' && byId('panel-results').innerText.includes('Show unread') && !byId('panel-results').innerText.includes('•')", "Mark as read");
+        await Js("document.querySelector('[aria-label=\"Show unread\"]').click()");
+        await Expect("byId('panel-body').innerText.includes('All caught up.')", "Unread filter");
+        await Js("document.querySelector('[data-panel=bookmarks]').click()");
+        await Expect("byId('panel-title').textContent === 'Bookmarks'", "Bookmarks panel");
+        await Capture("library");
+        await Js("document.querySelector('.saved-link-options').click()");
+        await Expect("byId('panel-title').textContent === 'Bookmark'", "Bookmark options");
+        await Js("document.querySelector('[aria-label=\"Rename\"]').click()");
+        await Expect("visible(entryModal)", "Rename prompt");
+        await Js("entryInput.value='Renamed'; byId('entry-submit').click()");
+        await Expect("state.dial[0].title === 'Renamed'", "Bookmark rename reaches Speed Dial");
+        await Js("hidePanel(true)");
+        if ((string?)Call("Resolve", "today news") != "https://www.google.com/search?q=today%20news" ||
+            (string?)Call("Resolve", "!yt a+b") != "https://www.youtube.com/results?search_query=a%2Bb")
+            throw new Exception("Search routing failed");
+        Console.WriteLine("PASS Google default and escaped shortcut");
+        await TestArticle();
+        await TestTabTools();
+        await Open(true);
+        await Expect("state.privateWindow && state.dial.length === 0 && !search.value", "Private window isolation");
+        Shortcut(Key.T);
+        await Expect("state.tabs.length === 2 && document.activeElement === search", "Private Ctrl+T");
+    }
+
+    private static async Task TestTabTools()
+    {
+        Call("CloseComparison");
+        Field<Preferences>("preferences").VerticalTabs = true;
+        window.Height = 460;
+        window.Width = 900;
+        Shortcut(Key.T);
+        await Expect("state.vertical && byId('new-tab').parentNode === byId('vertical-tabs') && byId('new-tab').getBoundingClientRect().bottom < innerHeight && byId('tab-strip').scrollHeight > byId('tab-strip').clientHeight", "Vertical plus always visible");
+        await Js("byId('new-tab').click()");
+        await Expect("state.tabs.length === 11 && document.activeElement === search", "Vertical plus focuses Speed Dial");
+        await Js("byId('tab-strip').lastElementChild.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:163,clientY:338}))");
+        await Expect("!!document.querySelector('[aria-label=\"Close multiple tabs\"]')", "Vertical tab menu");
+        await Js("document.querySelector('[aria-label=\"Close multiple tabs\"]').click()");
+        await Expect("byId('tab-context-menu').getBoundingClientRect().bottom < innerHeight && !!document.querySelector('[aria-label=\"Tabs above\"]')", "Submenu within window");
+        await Capture("tab-menu");
+        Field<List<BrowserTab>>("tabs")[0].Data.Pinned = true;
+        await Js("document.querySelector('[aria-label=\"Duplicates of this tab\"]').click()");
+        await Expect("visible(entryModal)", "Bulk action requests confirmation");
+        await Js("byId('entry-cancel').click()");
+        await Expect("!visible(entryModal) && state.tabs.length === 11", "Bulk cancellation");
+        await Js("byId('tab-strip').lastElementChild.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))");
+        await Expect("!!document.querySelector('[aria-label=\"Close multiple tabs\"]')", "Reopen tab menu");
+        await Js("document.querySelector('[aria-label=\"Close multiple tabs\"]').click();document.querySelector('[aria-label=\"Duplicates of this tab\"]').click()");
+        await Expect("visible(entryModal)", "Duplicate cleanup confirmation");
+        await Js("byId('entry-submit').click()");
+        await Expect("state.tabs.length === 4 && state.tabs[0].pinned && state.tabs[3].active", "Duplicate cleanup preserves anchor, pinned and unrelated pages");
+    }
+
+    private static async Task TestArticle()
+    {
+        await Until(() => Task.FromResult(Field<WebView2CompositionControl>("warmPage")?.CoreWebView2 != null), "Page engine ready");
+        var core = Field<WebView2CompositionControl>("warmPage").CoreWebView2;
+        const string url = "https://article.invalid/";
+        core.AddWebResourceRequestedFilter(url + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) =>
+        {
+            var html = "<!doctype html><title>Test reading</title><article>" + string.Concat(Enumerable.Repeat(
+                "<p>One afternoon the skylarks returned to the meadow. The grass was tall and the sun was low.</p>", 80)) + "</article>";
+            e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(html)), 200, "OK", "Content-Type: text/html");
+        };
+        await Js("search.value='https://article.invalid/';search.form.requestSubmit()");
+        await Expect("state.address === 'https://article.invalid/' && state.tabs.some(t => t.title === 'Test reading')", "Search form opens fixture");
+        await Js("document.querySelector('[data-command=reader]').click()");
+        await Expect("visible(reader) && byId('reader-meta').innerText.includes('min read')", "Article and reading time");
+        await Js("reader.querySelector('button[data-theme=graphite]').click();byId('reader-larger').click();byId('reader-width').click();readerContent.scrollTop=1000");
+        await Expect("reader.dataset.theme === 'graphite' && byId('reader-size').textContent === '19 px' && Number(byId('reader-progress').getAttribute('aria-valuenow')) > 0", "Reader controls and scroll progress");
+        await Capture("reader");
+        await Js("byId('reader-close').click()");
+        await Task.Delay(150);
+        Field<BrowserTab>("focused").View!.Focus();
+        Shortcut(Key.T);
+        await Expect("document.activeElement === search && !search.value && !visible(reader)", "Return from webpage to a clean search box");
+        await Js("document.querySelector('[data-command=split]').click()");
+        await Expect("byId('panel-title').textContent === 'Split View'", "Split picker");
+        await Js("byId('panel-results').querySelector('button').click()");
+        await Expect("document.activeElement === search && state.dialPane === 'right'", "New split pane focuses search");
+    }
+}

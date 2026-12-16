@@ -21,6 +21,8 @@ let actions = null;
 let menuGeneration = 0;
 let activeMenu = null;
 let dragTab = null;
+let dragDial = null;
+const dialDrafts = new Map();
 let suggestionsTicket = 0;
 let suggestionIndex = -1;
 let layoutFrame = 0;
@@ -118,6 +120,12 @@ function showTabMenu(tab, x, y) {
   scheduleLayout();
 }
 
+function fitContextMenu() {
+  const menu = byId('tab-context-menu');
+  const rect = menu.getBoundingClientRect();
+  if (rect.bottom > innerHeight - 8) menu.style.top = Math.max(8, innerHeight - rect.height - 8) + 'px';
+}
+
 function renderMenu(items, parent, generation) {
   parent.replaceChildren();
   for (const item of items) {
@@ -137,6 +145,7 @@ function renderMenu(items, parent, generation) {
         sub.dataset.owner = item.title;
         row.after(sub);
         renderMenu(item.children, sub, generation);
+        fitContextMenu();
         sub.querySelector('button:not(:disabled)')?.focus();
         scheduleLayout();
       } else {
@@ -162,6 +171,7 @@ function renderTabs(model) {
     select.setAttribute('role', 'tab');
     select.setAttribute('aria-selected', String(tab.active));
     select.dataset.tab = tab.id;
+    select.dataset.instance = tab.instanceId;
     select.append(icon(tab.pinned ? 'push_pin' : tab.url.startsWith('luxi://') ? 'apps' : tab.url ? 'language' : 'apps'));
     const title = document.createElement('span');
     title.className = 'truncate';
@@ -199,12 +209,16 @@ function renderTabs(model) {
     item.addEventListener('contextmenu', e => { e.preventDefault(); showTabMenu(tab, e.clientX, e.clientY); });
     strip.append(item);
   }
-  const add = button('New tab (Ctrl+T)', () => send('new'), 'liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted');
-  add.append(icon('add'));
-  strip.append(add);
   strip.scrollLeft = scroll;
   if (selectedId) Array.from(strip.querySelectorAll('[data-tab]')).find(b => b.dataset.tab === selectedId)?.focus({ preventScroll: true });
 }
+
+byId('tab-strip').addEventListener('wheel', event => {
+  const strip = event.currentTarget;
+  if (state?.vertical || event.ctrlKey || event.shiftKey || event.deltaX || strip.scrollWidth <= strip.clientWidth) return;
+  event.preventDefault();
+  strip.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 18 : 1);
+}, { passive: false });
 
 function renderWorkspaces(model) {
   const menu = byId('workspace-menu');
@@ -240,7 +254,42 @@ function renderDial(model) {
       host.textContent = entry.url;
       tile.append(name, host);
     }
-    tile.addEventListener('click', e => { e.preventDefault(); send('dial-navigate', entry.url); });
+    tile.title = entry.title + '\n' + entry.url;
+    tile.addEventListener('click', e => {
+      e.preventDefault();
+      send(e.ctrlKey ? 'dial-background' : 'dial-navigate', entry.url);
+    });
+    tile.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+    tile.addEventListener('auxclick', e => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      send('dial-background', entry.url);
+    });
+    if (entry.editable) {
+      tile.draggable = true;
+      tile.addEventListener('dragstart', e => {
+        dragDial = entry.url;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', entry.url);
+      });
+      tile.addEventListener('dragover', e => {
+        if (!dragDial || dragDial === entry.url) return;
+        e.preventDefault();
+        tile.classList.add('drop-target');
+      });
+      tile.addEventListener('dragleave', () => tile.classList.remove('drop-target'));
+      tile.addEventListener('dragend', () => {
+        dragDial = null;
+        for (const item of dialGrid.children) item.classList.remove('drop-target');
+      });
+      tile.addEventListener('drop', e => {
+        tile.classList.remove('drop-target');
+        if (!dragDial || dragDial === entry.url) return;
+        e.preventDefault();
+        send('move-dial', { from: dragDial, to: entry.url });
+        dragDial = null;
+      });
+    }
     if (entry.editable) tile.addEventListener('contextmenu', e => {
       e.preventDefault();
       showTabMenu({title: entry.title, id: -1}, e.clientX, e.clientY);
@@ -250,10 +299,33 @@ function renderDial(model) {
   }
 }
 
+function updateAnswer() {
+  const answer = quickAnswer(search.value);
+  byId('answer-value').textContent = answer ?? '';
+  show(byId('quick-answer'), answer !== null);
+}
+search.addEventListener('input', updateAnswer);
+byId('answer-use').addEventListener('click', () => {
+  search.value = byId('answer-value').textContent;
+  updateAnswer();
+  search.focus();
+});
+
 function render(model) {
   const old = state;
   state = model;
-  if (old && old.address !== model.address && visible(reader)) show(reader, false);
+  const switched = old?.focusedId !== model.focusedId;
+  if (old && visible(reader) && (switched || old.address !== model.address || old.workspace !== model.workspace)) closeReader(false);
+  if (old?.dialId !== model.dialId) {
+    if (old?.dialId && search.value) dialDrafts.set(old.dialId, search.value);
+    search.value = dialDrafts.get(model.dialId) ?? '';
+    dialDrafts.delete(model.dialId);
+    updateAnswer();
+  }
+  if (dialDrafts.size) {
+    const open = new Set(model.openDials);
+    for (const key of dialDrafts.keys()) if (!open.has(key)) dialDrafts.delete(key);
+  }
   byId('ws-label').textContent = model.workspace;
   show(byId('private-pill'), model.privateWindow);
   byId('view-speed-dial').querySelector('h1').textContent = model.privateWindow ? 'Private browsing' : 'Luxi Browser';
@@ -265,10 +337,17 @@ function render(model) {
   rail.style.width = model.sidebar + 'px';
   rail.style.order = model.right ? '2' : '0';
   const stripHost = model.vertical ? rail : byId('tab-anchor');
-  if (strip.parentElement !== stripHost) stripHost.append(strip);
+  if (strip.parentElement !== stripHost) stripHost.append(strip, byId('new-tab'));
+  strip.setAttribute('aria-orientation', model.vertical ? 'vertical' : 'horizontal');
   dialGrid.style.setProperty('--dial-columns', model.columns);
   const tabs = JSON.stringify(model.tabs);
-  if (tabs !== renderedTabs) { renderedTabs = tabs; renderTabs(model); }
+  const tabsChanged = tabs !== renderedTabs;
+  if (tabsChanged) { renderedTabs = tabs; renderTabs(model); }
+  if (switched || old?.vertical !== model.vertical || (tabsChanged &&
+      old?.tabs.findIndex(t => t.instanceId === model.focusedId) !== model.tabs.findIndex(t => t.instanceId === model.focusedId))) {
+    strip.querySelector('[data-instance="' + model.focusedId + '"]')?.closest('.tab-pill')
+      .scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   const ws = JSON.stringify([model.workspace, model.workspaces]);
   if (ws !== renderedWorkspaces) { renderedWorkspaces = ws; renderWorkspaces(model); }
   const dialLinks = JSON.stringify(model.dial);
@@ -304,7 +383,7 @@ function render(model) {
   if (model.downloadsPage && !old?.downloadsPage) send('downloads-refresh');
   show(byId('page-placeholder'), model.failed);
   byId('status-msg').textContent = model.status;
-  if (!old || old.address !== model.address) address.value = model.address || 'luxi://speed-dial';
+  if (!old || switched || old.address !== model.address || model.focusDial) address.value = model.address || 'luxi://speed-dial';
   address.placeholder = model.google ? 'Search with Google or enter a URL' : 'Search or enter a URL';
   search.placeholder = model.google ? 'Search with Google or enter an address' : 'Search or enter an address';
   byId('omni-icon').textContent = model.address.startsWith('https:') ? 'lock' : 'search';
@@ -312,6 +391,13 @@ function render(model) {
   byId('bookmark-icon').style.fontVariationSettings = model.bookmarked ? '"FILL" 1' : '"FILL" 0';
   document.querySelector('[data-command=back]').disabled = !model.back;
   document.querySelector('[data-command=forward]').disabled = !model.forward;
+  if (model.focusDial && visible(dial) && !visible(entryModal)) {
+    closeMenus();
+    dial.scrollTop = 0;
+    search.focus();
+    search.setSelectionRange(search.value.length, search.value.length);
+    search.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   scheduleLayout();
 }
 
@@ -319,11 +405,27 @@ function filterRows(container, model, query) {
   const words = query.trim().toLowerCase().split(/\s+/);
   container.replaceChildren();
   const matches = model.rows.filter(row => words.every(word => (row.title + ' ' + row.detail).toLowerCase().includes(word)));
-  for (const row of matches) container.append(selectRow(row.title, row.detail, () => {
-    if (!model.live) hidePanel();
-    send('run-row', { generation: model.generation, index: row.index });
-  }, row.glyph));
-  if (!matches.length) {
+  for (const row of matches) {
+    const run = options => {
+      if (!model.live) hidePanel();
+      send('run-row', { generation: model.generation, index: row.index, options });
+    };
+    const primary = selectRow(row.title, row.detail, () => run(false), row.glyph);
+    if (!row.options) {
+      container.append(primary);
+      continue;
+    }
+    const item = document.createElement('div');
+    item.className = 'saved-link';
+    const options = button('Options for ' + row.title, () => run(true), 'saved-link-options');
+    options.title = 'More options';
+    options.append(icon('more_horiz'));
+    primary.title = row.title + '\n' + row.detail;
+    primary.addEventListener('contextmenu', e => { e.preventDefault(); run(true); });
+    item.append(primary, options);
+    container.append(item);
+  }
+  if (!matches.length && (model.rows.length || model.empty || !model.help)) {
     const note = document.createElement('p');
     note.className = 'mini-note';
     note.textContent = model.empty || 'No matching results';
@@ -335,6 +437,7 @@ function displayActions(model) {
   actions = model;
   closeMenus();
   if (model.palette) {
+    show(panel, false);
     show(palette, true);
     paletteInput.value = '';
     filterRows(byId('palette-results'), model, '');
@@ -370,7 +473,7 @@ function displayActions(model) {
       body.append(rows);
       filterRows(rows, model, '');
     }
-    if (model.metrics) byId('metrics').textContent = model.metrics;
+    byId('metrics').textContent = model.metrics || '';
   }
   scheduleLayout();
 }
@@ -398,16 +501,7 @@ host.addEventListener('message', e => {
   }
   if (message.type === 'panel') displayActions(message.data);
   if (message.type === 'closed') hidePanel();
-  if (message.type === 'reader') {
-    byId('reader-title').textContent = message.title;
-    byId('reader-copy').textContent = message.text;
-    show(byId('view-speed-dial'), false);
-    show(byId('extensions-store'), false);
-    show(byId('downloads-view'), false);
-    show(reader, true);
-    reader.scrollTop = 0;
-    scheduleLayout();
-  }
+  if (message.type === 'reader') openReader(message);
   if (message.type === 'dismiss-menus') closeMenus();
   if (message.type === 'history-cleared') {
     suggestionsTicket++;
@@ -438,11 +532,15 @@ host.addEventListener('message', e => {
   }
   if (message.type === 'pointer' && !motion.matches) moveGlow(message.x, message.y);
   if (message.type === 'focus-address') { address.focus(); address.select(); }
+  if (message.type === 'search-prefix' && state?.dialId) {
+    search.value = message.prefix + ' ';
+    updateAnswer();
+    search.focus();
+  }
   if (message.type === 'tab-menu' && message.generation === menuGeneration) {
     const box = byId('tab-context-menu');
     renderMenu(message.items, byId('tab-actions'), message.generation);
-    const rect = box.getBoundingClientRect();
-    if (rect.bottom > innerHeight - 8) box.style.top = Math.max(8, innerHeight - rect.height - 8) + 'px';
+    fitContextMenu();
     box.querySelector('button:not(:disabled)')?.focus();
     scheduleLayout();
   }
@@ -507,7 +605,7 @@ for (const input of [address, search]) input.form.addEventListener('submit', e =
   if (candidate) { candidate.click(); return; }
   const value = input.value.trim();
   closeMenus();
-  if (input === search) input.value = '';
+  if (input === search) { input.value = ''; updateAnswer(); }
   send(input === search ? 'dial-navigate' : 'navigate', value);
 });
 
@@ -524,9 +622,16 @@ paletteInput.addEventListener('input', () => {
 });
 
 document.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.altKey && e.key === 'Enter' && (e.target === address || e.target === search)) {
+    e.preventDefault();
+    const value = e.target.value.trim();
+    if (value) { closeMenus(); send('open-input', value); }
+    return;
+  }
   if (e.key === 'Escape') {
     if (visible(entryModal)) { finishPrompt(false); return; }
-    if (visible(reader)) closeReader();
+    if (visible(reader) && !activeMenu && !visible(palette) && !visible(panel)) closeReader();
     if (visible(palette) || visible(panel)) hidePanel(true);
     closeMenus();
     return;
@@ -536,12 +641,17 @@ document.addEventListener('keydown', e => {
     suggestionIndex = Math.max(-1, Math.min(count - 1, suggestionIndex + (e.key === 'ArrowDown' ? 1 : -1)));
     Array.from(suggestions.children).forEach((el, i) => el.setAttribute('aria-selected', String(i === suggestionIndex)));
     e.preventDefault();
-  } else if (visible(palette) && e.key === 'Enter' && document.activeElement === paletteInput) {
-    byId('palette-results').querySelector('button')?.click();
-    e.preventDefault();
-  } else if (visible(palette) && e.key === 'ArrowDown' && document.activeElement === paletteInput) {
-    byId('palette-results').querySelector('button')?.focus();
-    e.preventDefault();
+  } else if (visible(palette) && palette.contains(e.target)) {
+    const buttons = [...byId('palette-results').querySelectorAll('button.mini-row')];
+    if (e.key === 'Enter' && e.target === paletteInput) {
+      buttons[0]?.click();
+      e.preventDefault();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const items = [paletteInput, ...buttons];
+      const next = items.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1);
+      items[(next + items.length) % items.length].focus();
+    }
   }
 });
 
@@ -556,25 +666,111 @@ function finishPrompt(accepted) {
 byId('entry-cancel').addEventListener('click', () => finishPrompt(false));
 byId('entry-form').addEventListener('submit', e => { e.preventDefault(); finishPrompt(true); });
 
-let readerSize = 18;
-let wideReader = true;
-function closeReader() {
+const readerContent = byId('reader-content');
+const readerThemes = [...reader.querySelectorAll('button[data-theme]')];
+const readerWidths = [{ name: 'Narrow', px: 520 }, { name: 'Standard', px: 680 }, { name: 'Wide', px: 860 }];
+const readerOptions = { size: 18, width: 1, theme: 'obsidian' };
+
+function openReader({ title, text }) {
+  if (state && !state.privateWindow) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('luxi.reader'));
+      if (Number.isInteger(saved?.size) && saved.size >= 12 && saved.size <= 32) readerOptions.size = saved.size;
+      if (Number.isInteger(saved?.width) && readerWidths[saved.width]) readerOptions.width = saved.width;
+      if (readerThemes.some(button => button.dataset.theme === saved?.theme)) readerOptions.theme = saved.theme;
+    } catch { /* Use the window's settings if storage is unavailable. */ }
+  }
+  byId('reader-title').textContent = title;
+  byId('reader-copy').textContent = text;
+  let words = 0;
+  const segments = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text);
+  for (const segment of segments) if (segment.isWordLike) words++;
+  byId('reader-meta').textContent = Math.max(1, Math.ceil(words / 220)) + ' min read · ' +
+    words.toLocaleString() + (words === 1 ? ' word' : ' words');
+  show(reader.querySelector('[data-command="save-reading"]'), !!state && !state.privateWindow);
+  show(byId('view-speed-dial'), false);
+  show(byId('extensions-store'), false);
+  show(byId('downloads-view'), false);
+  show(reader, true);
+  applyReaderOptions(false);
+  readerContent.scrollTop = 0;
+  readerContent.focus({ preventScroll: true });
+  updateReaderProgress();
+  scheduleLayout();
+}
+
+function closeReader(restoreFocus = true) {
   show(reader, false);
+  byId('reader-title').textContent = '';
+  byId('reader-copy').textContent = '';
   if (state) show(byId('view-speed-dial'), state.speedDial && !state.fullscreen);
   if (state) show(byId('extensions-store'), state.extensionStore && !state.fullscreen);
   if (state) show(byId('downloads-view'), state.downloadsPage && !state.fullscreen);
+  if (restoreFocus) document.querySelector('[data-menu="browser-menu"]').focus({ preventScroll: true });
   scheduleLayout();
 }
-function adjustReader(change) {
-  readerSize = Math.min(32, Math.max(12, readerSize + change));
-  reader.style.setProperty('--reader-size', readerSize + 'px');
+
+function readerRange() {
+  return readerContent.scrollHeight - readerContent.clientHeight;
 }
-byId('reader-close').addEventListener('click', closeReader);
+function updateReaderProgress() {
+  if (!visible(reader)) return;
+  const range = readerRange();
+  const ratio = range > 0 ? Math.min(1, Math.max(0, readerContent.scrollTop / range)) : 1;
+  const progress = byId('reader-progress');
+  progress.style.setProperty('--progress', ratio);
+  progress.setAttribute('aria-valuenow', Math.round(ratio * 100));
+}
+readerContent.addEventListener('scroll', updateReaderProgress, { passive: true });
+const readerObserver = new ResizeObserver(updateReaderProgress);
+readerObserver.observe(readerContent);
+readerObserver.observe(byId('reader-article'));
+
+function applyReaderOptions(save = true) {
+  const position = save ? readerContent.scrollTop / Math.max(1, readerRange()) : 0;
+  const { size, width, theme } = readerOptions;
+  reader.dataset.theme = theme;
+  reader.style.setProperty('--reader-size', size + 'px');
+  reader.style.setProperty('--reader-width', readerWidths[width].px + 'px');
+  byId('reader-width-label').textContent = readerWidths[width].name;
+  byId('reader-width').setAttribute('aria-label', 'Change line width, currently ' + readerWidths[width].name);
+  byId('reader-size').textContent = size + ' px';
+  byId('reader-size').setAttribute('aria-label', 'Reset text size, currently ' + size + ' pixels');
+  byId('reader-smaller').disabled = size === 12;
+  byId('reader-larger').disabled = size === 32;
+  for (const button of readerThemes) button.setAttribute('aria-pressed', button.dataset.theme === theme);
+  readerContent.scrollTop = readerRange() * position;
+  if (save && state && !state.privateWindow) {
+    try { localStorage.setItem('luxi.reader', JSON.stringify(readerOptions)); } catch { /* Keep in memory. */ }
+  }
+}
+function adjustReader(change) {
+  readerOptions.size = change ? Math.min(32, Math.max(12, readerOptions.size + change)) : 18;
+  applyReaderOptions();
+}
+function cycleReaderWidth() {
+  readerOptions.width = (readerOptions.width + 1) % readerWidths.length;
+  applyReaderOptions();
+}
+byId('reader-close').addEventListener('click', () => closeReader());
 byId('reader-smaller').addEventListener('click', () => adjustReader(-1));
 byId('reader-larger').addEventListener('click', () => adjustReader(1));
-byId('reader-width').addEventListener('click', () => {
-  wideReader = !wideReader;
-  reader.style.setProperty('--reader-width', wideReader ? '680px' : '500px');
+byId('reader-size').addEventListener('click', () => adjustReader(0));
+byId('reader-width').addEventListener('click', cycleReaderWidth);
+for (const button of readerThemes) button.addEventListener('click', () => {
+  readerOptions.theme = button.dataset.theme;
+  applyReaderOptions();
+});
+reader.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  switch (e.key.toLowerCase()) {
+    case '+': case '=': adjustReader(1); break;
+    case '-': adjustReader(-1); break;
+    case '0': adjustReader(0); break;
+    case 'w': cycleReaderWidth(); break;
+    default: return;
+  }
+  e.preventDefault();
 });
 
 const observer = new ResizeObserver(scheduleLayout);

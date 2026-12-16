@@ -23,6 +23,8 @@ public sealed class TabRecord
 
 public sealed class BrowserTab(TabRecord record)
 {
+    // Stable across moves and workspace switches, never saved to session data.
+    internal Guid InstanceId { get; } = Guid.NewGuid();
     public TabRecord Data { get; } = record;
     public WebView2CompositionControl? View { get; set; }
     public ViewState State { get; set; }

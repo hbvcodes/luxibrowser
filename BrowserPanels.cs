@@ -28,6 +28,16 @@ public partial class BrowserWindow
     private ContextMenu TabMenu(BrowserTab tab)
     {
         var menu = new ContextMenu();
+        menu.Items.Add(Item("Duplicate tab", () => DuplicateTab(tab), "Ctrl+Shift+K"));
+        menu.Items.Add(Item("Copy tab link", () => CopyTabLink(tab)));
+        if (tab.View?.CoreWebView2 is { } core)
+        {
+            bool mute = !core.IsMuted;
+            menu.Items.Add(Item(mute ? "Mute tab" : "Unmute tab", () =>
+            {
+                if (tab.View?.CoreWebView2 is { } current) current.IsMuted = mute;
+            }));
+        }
         menu.Items.Add(Item(tab.Data.Pinned ? "Unpin tab" : "Pin tab", () =>
         {
             tab.Data.Pinned = !tab.Data.Pinned;
@@ -35,8 +45,11 @@ public partial class BrowserWindow
             RefreshTabs();
             Changed();
         }));
-        if (tab != active) menu.Items.Add(Item("Open in Split View", () => OpenComparison(tab)));
         if (tab == comparison) menu.Items.Add(Item("Close Split View", CloseComparison));
+        else if (tab != active) menu.Items.Add(Item("Open in Split View", () => OpenComparison(tab)));
+        var position = new MenuItem { Header = "Move tab" };
+        position.Items.Add(Item("Move to start", () => MoveToEdge(tab, first: true)));
+        position.Items.Add(Item("Move to end", () => MoveToEdge(tab, first: false)));
         var groups = new MenuItem { Header = "Move to group" };
         foreach (string name in tabs.Where(t => t.Data.Workspace == tab.Data.Workspace).Select(t => t.Data.Group)
             .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -47,7 +60,7 @@ public partial class BrowserWindow
             if (!string.IsNullOrWhiteSpace(name)) SetTabGroup(tab, name);
         }));
         if (tab.Data.Group.Length > 0) groups.Items.Add(Item("Remove from group", () => SetTabGroup(tab, "")));
-        menu.Items.Add(groups);
+        position.Items.Add(groups);
         var move = new MenuItem { Header = "Move to workspace" };
         foreach (string name in workspaces.Where(name => name != tab.Data.Workspace))
             move.Items.Add(Item(name, () =>
@@ -56,9 +69,9 @@ public partial class BrowserWindow
                 if (IsForeground(tab)) SelectTab(tab);
                 else { RefreshTabs(); Changed(); }
             }));
-        if (move.HasItems) menu.Items.Add(move);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "Tab resources", IsEnabled = false });
+        if (move.HasItems) position.Items.Add(move);
+        menu.Items.Add(position);
+        var resources = new MenuItem { Header = "Tab resources" };
         var keep = Item("Keep running in background", () =>
         {
             tab.Data.KeepRunning = !tab.Data.KeepRunning;
@@ -66,7 +79,7 @@ public partial class BrowserWindow
         });
         keep.IsCheckable = true;
         keep.IsChecked = tab.Data.KeepRunning;
-        menu.Items.Add(keep);
+        resources.Items.Add(keep);
         var modes = new MenuItem { Header = "Resource mode" };
         foreach (var mode in Enum.GetValues<ResourceMode>())
         {
@@ -79,11 +92,13 @@ public partial class BrowserWindow
             entry.IsChecked = tab.Data.Mode == mode;
             modes.Items.Add(entry);
         }
-        menu.Items.Add(modes);
+        resources.Items.Add(modes);
         var unload = Item("Unload tab", () => ManualUnload(tab));
         unload.IsEnabled = tab.View is not null;
-        menu.Items.Add(unload);
+        resources.Items.Add(unload);
+        menu.Items.Add(resources);
         menu.Items.Add(new Separator());
+        menu.Items.Add(CloseMultipleMenu(tab));
         menu.Items.Add(Item("Close tab", () => CloseTab(tab), "Ctrl+W"));
         return menu;
     }
@@ -154,6 +169,8 @@ public partial class BrowserWindow
                 case Key.N: new BrowserWindow(true).Show(); break;
                 case Key.M: ShowPerformance(); break;
                 case Key.T: ReopenTab(); break;
+                case Key.K: if (focused is { } source) DuplicateTab(source); break;
+                case Key.Tab: CycleTab(-1); break;
                 default: return false;
             }
             return true;
@@ -161,7 +178,7 @@ public partial class BrowserWindow
         if (modifiers != ModifierKeys.Control) return false;
         switch (key)
         {
-            case Key.T: NewTab(); FocusChromeAddress(); break;
+            case Key.T: NewTab(); break;
             case Key.W: if (focused is not null) CloseTab(focused); break;
             case Key.L: FocusChromeAddress(); break;
             case Key.F: FindInPage(); break;
@@ -172,14 +189,22 @@ public partial class BrowserWindow
             case Key.Add: Zoom(.1); break;
             case Key.OemMinus:
             case Key.Subtract: Zoom(-.1); break;
-            case Key.D0: if (focused?.View is { } view) view.ZoomFactor = 1; break;
-            case Key.Tab:
-                var visible = tabs.Where(tab => tab.Data.Workspace == workspace).ToArray();
-                if (visible.Length > 0) SelectTab(visible[(Array.IndexOf(visible, active) + 1) % visible.Length]);
+            case Key.D0: ResetZoom(); break;
+            case Key.Tab: CycleTab(1); break;
+            case >= Key.D1 and <= Key.D9:
+                var peers = tabs.Where(tab => tab.Data.Workspace == workspace);
+                var target = key == Key.D9 ? peers.LastOrDefault() : peers.ElementAtOrDefault(key - Key.D1);
+                if (target is not null) SelectTab(target);
                 break;
             default: return false;
         }
         return true;
+    }
+
+    private void CycleTab(int direction)
+    {
+        var peers = tabs.Where(tab => tab.Data.Workspace == workspace).ToArray();
+        if (peers.Length > 1) SelectTab(peers[(Array.IndexOf(peers, active) + direction + peers.Length) % peers.Length]);
     }
 
     private void ShowBrowserMenu(Button anchor)
@@ -191,7 +216,7 @@ public partial class BrowserWindow
         };
         menu.Items.Add(Item("New private window", () => new BrowserWindow(true).Show(), "Ctrl+Shift+N"));
         menu.Items.Add(Item("Command palette and tab search", ShowPalette, "Ctrl+Shift+P"));
-        menu.Items.Add(Item("Recently closed tab", ReopenTab, "Ctrl+Shift+T"));
+        menu.Items.Add(Item("Recently closed tabs", ShowRecentlyClosed));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Bookmarks", () => ShowLibrary("Bookmarks")));
         menu.Items.Add(Item("History", () => ShowLibrary("History"), "Ctrl+H"));
@@ -293,7 +318,9 @@ public partial class BrowserWindow
     {
         var pages = new List<ActionRow>
         {
-            new("Speed Dial", "New tab · Search and shortcuts", () => NewTab()),
+            new("Speed Dial", "Ctrl+T · Start typing immediately", () => NewTab()),
+            new("Recently closed tabs", "Choose a tab to restore", ShowRecentlyClosed),
+            new("Keyboard shortcuts", "Tab switching, search and actions", ShowKeyboardGuide),
             new("Command palette", "Toolbar search · Ctrl+Shift+P · Tabs, bookmarks and actions", ShowPalette),
             new("Workspaces", "Workspace picker · Switch, add or rename", ShowWorkspaces),
             new("Bookmarks", "Sidebar · Search bookmarks or add a shortcut", () => ShowLibrary("Bookmarks")),
@@ -360,13 +387,10 @@ public partial class BrowserWindow
     private void Bookmark()
     {
         if (isPrivate || focused is not { Data.Url.Length: > 0 } tab) return;
-        if (library.Bookmarks.All(link => link.Url != tab.Data.Url))
-            library.Bookmarks.Add(new Link(tab.Data.Title, tab.Data.Url));
-        status.Text = "Bookmarked · " + tab.Data.Title;
-        Changed();
+        SaveLink(new Link(tab.Data.Title, tab.Data.Url), reading: false);
     }
 
-    private sealed record ActionRow(string Title, string Detail, Action Run)
+    private sealed record ActionRow(string Title, string Detail, Action Run, Action? Options = null)
     {
         public override string ToString() => string.IsNullOrEmpty(Detail) ? Title : Title + "   ·   " + Detail;
     }
@@ -457,14 +481,38 @@ public partial class BrowserWindow
             new("New tab", "Ctrl+T", () => NewTab()),
             new("New private window", "Ctrl+Shift+N", () => new BrowserWindow(true).Show()),
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
+            new("Recently closed tabs", "Choose a tab to restore", ShowRecentlyClosed),
+            new("Keyboard shortcuts", "Tab switching and search", ShowKeyboardGuide),
             new("Downloads", "Ctrl+J", ShowDownloads),
+            new("History", "Ctrl+H", () => ShowLibrary("History")),
+            new("Check for updates", "GitHub Releases", CheckForUpdates),
+            new(comparison is null ? "Open Split View" : "Close Split View", "", ShowSplitPicker),
+            new("Media controls", "", ShowMedia),
             new("Find in page", "Ctrl+F", FindInPage), new("Performance", "Ctrl+Shift+M", ShowPerformance),
             new("Extensions", "", OpenExtensionStore),
-            new("Passwords and passkeys", "", ShowCredentials),
-            new("Workspaces", "", ShowWorkspaces), new("Appearance settings", "", () => ShowSettings("appearance")),
-            new("Memory settings", "", () => ShowSettings("memory")), new("Startup settings", "", () => ShowSettings("startup")),
+            new("Workspaces", "", ShowWorkspaces),
             new("Page map", "", ShowPageMap)
         };
+        if (focused is { } current)
+        {
+            actions.Add(new("Duplicate tab", "Ctrl+Shift+K", () => DuplicateTab(current)));
+            actions.Add(new("Copy tab link", "", () => CopyTabLink(current)));
+        }
+        if (CurrentCore() is not null)
+        {
+            actions.Add(new("Reader view", "", ReaderView));
+            actions.Add(new("Reset zoom", "Ctrl+0", ResetZoom));
+            if (!isPrivate) actions.Add(new("Save to reading list", "", SaveReading));
+        }
+        if (!isPrivate) actions.AddRange([
+            new("Bookmarks", "", () => ShowLibrary("Bookmarks")),
+            new("Reading list", "", () => ShowLibrary("Reading list")),
+            new("Session snapshots", "", ShowSnapshots),
+            new("Passwords and passkeys", "", ShowCredentials),
+            new("Appearance settings", "", () => ShowSettings("appearance")),
+            new("Memory settings", "", () => ShowSettings("memory")),
+            new("Startup settings", "", () => ShowSettings("startup"))
+        ]);
         actions.AddRange(tabs.Select(tab => new ActionRow(tab.Data.Title, tab.Data.Workspace + " · " + tab.Data.Url, () => SelectTab(tab))));
         actions.AddRange(library.Bookmarks.Select(link => new ActionRow(link.Title, "Bookmark · " + link.Url, () => NewTab(link.Url))));
         ShowActions("Command palette", actions);
@@ -472,32 +520,26 @@ public partial class BrowserWindow
 
     private void ShowLibrary(string name, string? notice = null)
     {
-        IEnumerable<Link> links = name switch { "Bookmarks" => library.Bookmarks, "History" => library.History, _ => library.Reading };
-        var rows = links.Select(link => new ActionRow(
-            name == "Reading list" && !library.ReadingRead.Contains(link.Url) ? "• " + link.Title : link.Title,
-            link.Url, () =>
-            {
-                if (name == "Reading list") { library.ReadingRead.Add(link.Url); Changed(); }
-                NewTab(link.Url);
-            })).ToList();
-        if (name == "Bookmarks" && !isPrivate) rows.Insert(0, new("Add shortcut", "", AddShortcut));
-        if (name == "History" && !isPrivate)
+        if (name != "History")
         {
-            rows.Insert(0, new("Clear search history", "", ClearSearchHistory));
-            rows.Insert(1, new("Clear browsing history", "", () => ClearHistory(searchOnly: false)));
+            ShowSavedLinks(reading: name == "Reading list");
+            return;
         }
-        if (name == "Reading list" && !isPrivate) rows.Insert(0, new("Save current page", "", SaveReading));
+        var rows = new List<ActionRow> { new("Recently closed", "", ShowRecentlyClosed) };
+        if (!isPrivate)
+        {
+            rows.Add(new("Clear search history", "", ClearSearchHistory));
+            rows.Add(new("Clear browsing history", "", () => ClearHistory(searchOnly: false)));
+            rows.AddRange(library.History.Select(link => new ActionRow(link.Title, link.Url, () => NewTab(link.Url))));
+        }
         if (notice is not null && htmlChrome) DisplayChromePanel(name, rows, notice);
-        else ShowActions(name, rows, notice ?? (name == "History" && library.History.Count == 0 ? "No browsing history." : null));
+        else ShowActions(name, rows, notice ?? (library.History.Count == 0 ? "No browsing history." : null));
     }
 
     private void SaveReading()
     {
         if (focused is not { Data.Url.Length: > 0 } tab || isPrivate) return;
-        if (library.Reading.All(link => link.Url != tab.Data.Url)) library.Reading.Add(new Link(tab.Data.Title, tab.Data.Url));
-        library.ReadingRead.Remove(tab.Data.Url);
-        status.Text = "Saved to reading list · " + tab.Data.Title;
-        Changed();
+        SaveLink(new Link(tab.Data.Title, tab.Data.Url), reading: true);
     }
 
     private void ShowWorkspaces()
@@ -510,6 +552,7 @@ public partial class BrowserWindow
             if (string.IsNullOrWhiteSpace(name) || workspaces.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
             workspaces[workspaces.IndexOf(workspace)] = name;
             foreach (var tab in tabs.Where(tab => tab.Data.Workspace == workspace)) tab.Data.Workspace = name;
+            foreach (var record in closedTabs.Where(t => t.Workspace == workspace)) record.Workspace = name;
             workspace = name;
             RefreshTabs();
             Changed();
@@ -573,6 +616,11 @@ public partial class BrowserWindow
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         { status.Text = "Find is unavailable for this page."; }
+    }
+
+    private void ResetZoom()
+    {
+        if (focused?.View is { } view) view.ZoomFactor = 1;
     }
 
     private void Zoom(double step)

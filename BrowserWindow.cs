@@ -448,6 +448,7 @@ public partial class BrowserWindow : Window
         UpdateHost();
         RefreshTabs();
         _ = EnsureView(tab);
+        if (tab.Data.Url.Length == 0) FocusSpeedDial();
         Changed();
     }
 
@@ -465,6 +466,7 @@ public partial class BrowserWindow : Window
 
     private void CloseTab(BrowserTab tab)
     {
+        if (!tabs.Contains(tab)) return;
         if (tab.Downloads > 0 && MessageBox.Show(this, "Closing this tab can interrupt its download. Close it?",
                 Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         int index = tabs.IndexOf(tab);
@@ -619,13 +621,12 @@ public partial class BrowserWindow : Window
             input.Equals(DownloadsUrl + "/", StringComparison.OrdinalIgnoreCase)) return DownloadsUrl;
         if (Uri.TryCreate(input, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             return uri.AbsoluteUri;
+        foreach (var shortcut in SearchShortcuts)
+            if (input.StartsWith(shortcut.Key + " ", StringComparison.OrdinalIgnoreCase))
+                return shortcut.Prefix + Uri.EscapeDataString(input[(shortcut.Key.Length + 1)..].TrimStart());
         if (input.Contains("://")) return null;
         if (!input.Any(char.IsWhiteSpace) && (input.Contains('.') || input.StartsWith("localhost", StringComparison.OrdinalIgnoreCase))
             && Uri.TryCreate("https://" + input, UriKind.Absolute, out uri)) return uri.AbsoluteUri;
-        if (input.StartsWith("g ", StringComparison.OrdinalIgnoreCase))
-            return Preferences.GoogleSearch.Replace("{query}", Uri.EscapeDataString(input[2..]), StringComparison.Ordinal);
-        if (input.StartsWith("ddg ", StringComparison.OrdinalIgnoreCase))
-            return "https://duckduckgo.com/?q=" + Uri.EscapeDataString(input[4..]);
         var search = preferences.SearchUrl.Replace("{query}", Uri.EscapeDataString(input), StringComparison.Ordinal);
         return Uri.TryCreate(search, UriKind.Absolute, out uri) && uri.Scheme is "https" or "http" ? search : null;
     }
@@ -653,6 +654,7 @@ public partial class BrowserWindow : Window
         }
         UpdateHost();
         RefreshTabs();
+        if (tab == focused && url.Length == 0) FocusSpeedDial();
         Changed();
     }
 

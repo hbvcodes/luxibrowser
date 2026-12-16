@@ -1,8 +1,19 @@
-# Luxi Beta 0.0.8
+# Luxi Beta 0.0.9
+
+Open a new tab with **+** or **Ctrl+T** and start typing immediately. Speed Dial now focuses the search box, keeps drafts separate across open tabs and leaves the **+** button visible on crowded tab strips.
+
+- **Faster searches.** Preview calculations and unit conversions locally. Try `20% of 80` or `5 km to mi`. Search specific sites with `!yt`, `!w`, `!gh`, `!maps` and `!img`. Google remains the default.
+- **Speed Dial.** Drag saved shortcuts to reorder them. Middle-click or Ctrl+click one to open it in the background.
+- **Tabs.** Duplicate, copy a link, mute, move to either end or close related tabs. Bulk close asks for confirmation and keeps pinned and protected tabs, active downloads and playing audio. Choose a tab from **History → Recently closed**.
+- **Bookmarks and reading list.** Open **⋯** to rename or remove a saved page, open it in the background or Split View, or save it to the other list. Filter unread articles and mark them read or unread.
+- **Reader view.** Choose from three themes and widths, adjust text size, check reading time and track progress. Regular windows remember formatting.
+- **Keyboard controls.** Use **Ctrl+1–8** to jump to a tab, **Ctrl+9** for the last one, **Ctrl+Shift+Tab** to go back one tab, **Ctrl+Shift+K** to duplicate and **Alt+Enter** to open a query in a new tab. Find the shortcut guide in **Ctrl+Shift+P**.
+
+Existing beta users can choose **Browser menu → Check for updates → Download update → Restart to update**. For a new Windows x64 installation, use `luxibrowsersetup.exe`. The installer is unsigned.
+
+## Included from 0.0.8
 
 The toolbar’s puzzle-piece button lists your installed extensions. Their controls open in a compact popup within the Luxi window.
-
-For a fresh installation, use `luxibrowsersetup.exe` from Beta 0.0.6 and then choose **Browser menu → Check for updates**.
 
 ## Included from 0.0.6
 

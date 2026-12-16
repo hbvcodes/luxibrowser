@@ -306,7 +306,7 @@ public partial class BrowserWindow
             });
         };
         view.GotKeyboardFocus += (_, _) => FocusTab(tab);
-        view.ZoomFactorChanged += (_, _) => { tab.Data.Zoom = view.ZoomFactor; Changed(); };
+        view.ZoomFactorChanged += (_, _) => { tab.Data.Zoom = view.ZoomFactor; ScheduleChromeState(); Changed(); };
     }
 
     private void DisposeView(BrowserTab tab)
@@ -420,6 +420,7 @@ public partial class BrowserWindow
         UpdateHost();
         RefreshTabs();
         _ = EnsureView(tab);
+        if (tab.Data.Url.Length == 0) FocusSpeedDial();
     }
 
     private void CloseComparison()
