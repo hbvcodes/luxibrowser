@@ -146,6 +146,13 @@ public partial class BrowserWindow
 
     private bool HandleShortcut(Key key, ModifierKeys modifiers)
     {
+        if (CaptureActive) return false;
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.A)
+        {
+            ToggleAtlas();
+            return true;
+        }
+        if (AtlasOpen) return false;
         if (modifiers == ModifierKeys.None)
         {
             if (key == Key.F11) ToggleFullscreen();
@@ -166,6 +173,8 @@ public partial class BrowserWindow
             switch (key)
             {
                 case Key.P: ShowPalette(); break;
+                case Key.S: CapturePage(); break;
+                case Key.Y: ShowDockTool("notes"); break;
                 case Key.N: new BrowserWindow(true).Show(); break;
                 case Key.M: ShowPerformance(); break;
                 case Key.T: ReopenTab(); break;
@@ -479,6 +488,10 @@ public partial class BrowserWindow
         var actions = new List<ActionRow>
         {
             new("New tab", "Ctrl+T", () => NewTab()),
+            new("Tab Atlas", "Ctrl+Shift+A", ToggleAtlas),
+            new("Notes", "Ctrl+Shift+Y", () => ShowDockTool("notes")),
+            new("Focus timer", "Ambient sounds", () => ShowDockTool("focus")),
+            new("Customize Speed Dial", "Scenes, colour and clock", () => ShowDockTool("customize")),
             new("New private window", "Ctrl+Shift+N", () => new BrowserWindow(true).Show()),
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
             new("Recently closed tabs", "Choose a tab to restore", ShowRecentlyClosed),
@@ -500,6 +513,9 @@ public partial class BrowserWindow
         }
         if (CurrentCore() is not null)
         {
+            actions.Add(new("Capture page", "Ctrl+Shift+S", CapturePage));
+            actions.Add(new("Copy clean link", "Remove tracking tags", CopyCleanLink));
+            actions.Add(new("Copy as Markdown", "Title and URL", CopyMarkdownLink));
             actions.Add(new("Reader view", "", ReaderView));
             actions.Add(new("Reset zoom", "Ctrl+0", ResetZoom));
             if (!isPrivate) actions.Add(new("Save to reading list", "", SaveReading));
@@ -508,6 +524,7 @@ public partial class BrowserWindow
             new("Bookmarks", "", () => ShowLibrary("Bookmarks")),
             new("Reading list", "", () => ShowLibrary("Reading list")),
             new("Session snapshots", "", ShowSnapshots),
+            new("Manage snapshots", "Rename or delete", ShowSnapshotManager),
             new("Passwords and passkeys", "", ShowCredentials),
             new("Appearance settings", "", () => ShowSettings("appearance")),
             new("Memory settings", "", () => ShowSettings("memory")),

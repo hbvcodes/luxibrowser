@@ -32,6 +32,53 @@ let renderedWorkspaces = '';
 let renderedDial = '';
 let promptId = null;
 
+// A dock tool owns the same drawer as the built-in panels. Only one is mounted
+// at a time, so opening another panel can flush edits and release listeners.
+const dockTools = new Map();
+let mountedTool = null;
+function unregisterView() {
+  if (!mountedTool) return;
+  const { view } = mountedTool;
+  mountedTool = null;
+  view?.dispose?.();
+  delete panel.dataset.tool;
+  document.querySelectorAll('#main-dock [data-tool]').forEach(b => b.classList.remove('active'));
+  byId('panel-body').replaceChildren();
+}
+
+function openTool(key, payload, toggle = true) {
+  const tool = dockTools.get(key);
+  if (!tool || !state || visible(entryModal)) return;
+  if (mountedTool?.key === key && toggle && !payload) { hidePanel(); return; }
+  closeMenus();
+  unregisterView();
+  if (actions) send('tool-view');
+  actions = null;
+  show(palette, false);
+  show(panel, true);
+  byId('panel-title').textContent = tool.title;
+  byId('metrics').textContent = '';
+  const body = byId('panel-body');
+  body.replaceChildren();
+  delete body.dataset.generation;
+  panel.dataset.tool = key;
+  document.querySelectorAll('#main-dock [data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === key));
+  panel.scrollTop = 0;
+  mountedTool = { key, view: tool.mount(body, state, payload) };
+  scheduleLayout();
+}
+
+globalThis.luxiTools = {
+  register(key, title, mount) { dockTools.set(key, { title, mount }); },
+  open: openTool,
+  close: () => hidePanel(true),
+  active: () => mountedTool?.key
+};
+
+function editorOpen() {
+  return !!(globalThis.luxiCapture?.isOpen() || globalThis.luxiAtlas?.isOpen());
+}
+
 const icon = name => {
   const element = document.createElement('span');
   element.className = 'material-symbols-outlined text-[16px] shrink-0';
@@ -72,6 +119,7 @@ function scheduleLayout() {
   if (layoutFrame) return;
   layoutFrame = requestAnimationFrame(() => {
     layoutFrame = 0;
+    globalThis.luxiHome?.paint();
     const rect = element => {
       const r = element.getBoundingClientRect();
       return [r.x, r.y, r.width, r.height];
@@ -79,7 +127,7 @@ function scheduleLayout() {
     const cuts = dropdowns.map(byId).filter(visible).map(rect);
     const layout = {
       rect: rect(byId('page-slot')), cuts, extensionAnchor: rect(byId('extension-trigger')),
-      covered: visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700)
+      covered: editorOpen() || visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700)
     };
     const serialized = JSON.stringify(layout);
     if (lastLayout !== serialized) {
@@ -328,8 +376,7 @@ function render(model) {
   }
   byId('ws-label').textContent = model.workspace;
   show(byId('private-pill'), model.privateWindow);
-  byId('view-speed-dial').querySelector('h1').textContent = model.privateWindow ? 'Private browsing' : 'Luxi Browser';
-  show(document.querySelector('[data-command=add-shortcut]').closest('.w-full.flex.flex-col.gap-4'), !model.privateWindow);
+  byId('frame').classList.toggle('private-window', model.privateWindow);
   byId('frame').classList.toggle('fullscreen', model.fullscreen);
   const strip = byId('tab-strip');
   const rail = byId('vertical-tabs');
@@ -391,7 +438,10 @@ function render(model) {
   byId('bookmark-icon').style.fontVariationSettings = model.bookmarked ? '"FILL" 1' : '"FILL" 0';
   document.querySelector('[data-command=back]').disabled = !model.back;
   document.querySelector('[data-command=forward]').disabled = !model.forward;
-  if (model.focusDial && visible(dial) && !visible(entryModal)) {
+  mountedTool?.view?.update?.(model, old);
+  globalThis.luxiHome?.update(model, old);
+  if (model.focusDial && visible(dial) && !visible(entryModal) && !editorOpen()) {
+    if (visible(panel) && innerWidth < 700) hidePanel(true);
     closeMenus();
     dial.scrollTop = 0;
     search.focus();
@@ -434,6 +484,7 @@ function filterRows(container, model, query) {
 }
 
 function displayActions(model) {
+  unregisterView();
   actions = model;
   closeMenus();
   if (model.palette) {
@@ -479,6 +530,7 @@ function displayActions(model) {
 }
 
 function hidePanel(notify = false) {
+  unregisterView();
   if (visible(panel)) show(panel, false);
   if (visible(palette)) show(palette, false);
   actions = null;
@@ -490,6 +542,7 @@ function hidePanel(notify = false) {
 host.addEventListener('message', e => {
   const message = e.data;
   if (message.type === 'state') render(message.data);
+  if (message.type === 'tool') openTool(message.key, message.payload);
   if (message.type === 'downloads') renderDownloads(message.items);
   if (message.type === 'toolbar-extensions') {
     const rows = message.items.map(item => selectRow(item.name, item.enabled ? '' : 'Disabled', () => {
@@ -586,8 +639,9 @@ setInterval(() => {
 }, 1000);
 
 document.addEventListener('click', e => {
-  const trigger = e.target.closest('[data-command],[data-menu],[data-panel]');
+  const trigger = e.target.closest('[data-command],[data-menu],[data-panel],button[data-tool]');
   if (trigger) {
+    if (trigger.dataset.tool) { openTool(trigger.dataset.tool); return; }
     if (trigger.dataset.menu) { openMenu(trigger.dataset.menu); return; }
     if (trigger.dataset.panel) { closeMenus(); send('panel', trigger.dataset.panel); return; }
     if (trigger.dataset.command === 'close-panel') { hidePanel(true); return; }
@@ -622,7 +676,7 @@ paletteInput.addEventListener('input', () => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.isComposing) return;
+  if (e.isComposing || e.defaultPrevented || editorOpen()) return;
   if (e.altKey && e.key === 'Enter' && (e.target === address || e.target === search)) {
     e.preventDefault();
     const value = e.target.value.trim();
@@ -802,5 +856,7 @@ function moveGlow(x, y) {
   if (!pointerFrame) pointerFrame = requestAnimationFrame(glow);
 }
 document.addEventListener('pointermove', e => moveGlow(e.clientX, e.clientY), { passive: true });
-send('ready');
-scheduleLayout();
+window.addEventListener('DOMContentLoaded', () => {
+  send('ready');
+  scheduleLayout();
+}, { once: true });

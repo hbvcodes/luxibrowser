@@ -83,6 +83,17 @@ internal static class Program
     private static async Task Test()
     {
         await Open(false);
+        await Expect("byId('silk').width > 300 && byId('dial-time').textContent.includes(':')", "Home artwork and clock");
+        await Js("openTool('customize'); document.querySelector('[data-value=orbit]').click()");
+        await Expect("state.home.scene === 'orbit'", "Orbit scene");
+        await Capture("orbit");
+        await Js("document.querySelector('[data-value=silk]').click();hidePanel(true)");
+        await Expect("state.home.scene === 'silk'", "Restore Silk");
+        await Js("openTool('focus');byId('focus-toggle').click()");
+        await Expect("byId('focus-toggle').textContent.includes('Pause')", "Start Focus");
+        await Js("byId('focus-reset').click();openTool('notes');byId('notes-new').click();byId('notes-editor').value='isolated note';byId('notes-editor').dispatchEvent(new Event('input'));hidePanel();openTool('notes')");
+        await Expect("byId('notes-editor').value === 'isolated note'", "Reopen notes");
+        await Js("hidePanel();search.focus()");
         await Js("search.value = '5 km to mi'; search.dispatchEvent(new Event('input'))");
         await Expect("byId('answer-value').textContent.startsWith('3.106')", "Local unit conversion");
         await Capture("speed-dial");
@@ -142,6 +153,9 @@ internal static class Program
         await TestArticle();
         await TestTabTools();
         await Open(true);
+        await Js("openTool('notes')");
+        await Expect("!byId('notes-editor').value && !byId('notes-list').innerText.includes('isolated note')", "Private note isolation");
+        await Js("hidePanel()");
         await Expect("state.privateWindow && state.dial.length === 0 && !search.value", "Private window isolation");
         Shortcut(Key.T);
         await Expect("state.tabs.length === 2 && document.activeElement === search", "Private Ctrl+T");
@@ -196,6 +210,19 @@ internal static class Program
         await Capture("reader");
         await Js("byId('reader-close').click()");
         await Task.Delay(150);
+        Shortcut(Key.A, true);
+        await Expect("luxiAtlas.isOpen() && document.querySelectorAll('.atlas-card').length === 7", "Tab Atlas opens");
+        await Capture("atlas");
+        await Js("byId('atlas-query').value='Test reading';byId('atlas-query').dispatchEvent(new Event('input'))");
+        await Expect("document.querySelectorAll('.atlas-card').length === 1", "Filter Atlas");
+        await Js("byId('atlas-done').click()");
+        await Expect("!luxiAtlas.isOpen()", "Dismiss Atlas");
+        await Task.Delay(150);
+        Shortcut(Key.S, true);
+        await Expect("luxiCapture.isOpen() && byId('capture-canvas').width > 300", "Capture visible page");
+        await Capture("capture");
+        await Js("byId('capture-close').click()");
+        await Expect("!luxiCapture.isOpen()", "Discard capture");
         Field<BrowserTab>("focused").View!.Focus();
         Shortcut(Key.T);
         await Expect("document.activeElement === search && !search.value && !visible(reader)", "Return from webpage to a clean search box");

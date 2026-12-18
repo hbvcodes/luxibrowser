@@ -1,6 +1,15 @@
 # Luxi Browser
 
-Luxi Beta 0.0.9 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.0 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+
+## New in 0.1.0
+
+Use **Customize** on Speed Dial to pick a scene, accent, clock and greeting. **Focus** starts an adjustable timer with optional locally generated ambience.
+
+- **Ctrl+Shift+A** opens Tab Atlas. Search across workspaces, move selected tabs together or open two pages side by side. Previews stay in memory and are disabled in private windows.
+- **Ctrl+Shift+S** captures the visible part of a web page. Crop, annotate or cover sensitive details before copying or saving a PNG.
+- **Ctrl+Shift+Y** opens searchable Notes. Attach a page to a note or undo a deletion. Regular notes are stored locally. Private notes live only in that window.
+- **Ctrl+Shift+P** opens the command palette. Try **Copy clean link**, **Copy as Markdown** or **Manage snapshots**.
 
 ## Quick start
 

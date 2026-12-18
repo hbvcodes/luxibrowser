@@ -62,6 +62,7 @@ public partial class BrowserWindow
         switch (section)
         {
             case "Appearance & Liquid Glass":
+                rows.Add(new("Customize Speed Dial", "Scenes, colour and clock", () => ShowDockTool("customize")));
                 Toggle("Vertical tabs", preferences.VerticalTabs, value => preferences.VerticalTabs = value, true);
                 Toggle("Vertical tabs on the right", preferences.SidebarRight, value => preferences.SidebarRight = value, true);
                 Number("Sidebar width", preferences.SidebarWidth, 145, 350, value => preferences.SidebarWidth = value);
@@ -78,6 +79,7 @@ public partial class BrowserWindow
                     preferences.DialWallpaper = defaults.DialWallpaper;
                     preferences.FrameWallpaper = defaults.FrameWallpaper;
                     preferences.WallpaperFit = defaults.WallpaperFit;
+                    ResetHomeAppearance();
                 }, true)));
                 break;
             case "Memory":

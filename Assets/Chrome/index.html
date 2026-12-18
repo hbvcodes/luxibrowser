@@ -109,6 +109,11 @@
       border-color: rgba(255, 255, 255, 0.45);
     }
   </style>
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="focus.css">
+  <link rel="stylesheet" href="notes.css">
+  <link rel="stylesheet" href="atlas.css">
+  <link rel="stylesheet" href="capture.css">
 </head>
 <body class="liquid-bg text-ink font-sans antialiased selection:bg-white/25 selection:text-ink relative">
 
@@ -158,6 +163,8 @@
 
         <!-- Minimal Window Controls -->
         <div class="flex items-center gap-1.5 pl-2 shrink-0">
+          <button type="button" id="atlas-trigger" class="icon-control" data-command="atlas" title="Tab Atlas (Ctrl+Shift+A)" aria-label="Tab Atlas"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="10" rx="2"/><rect x="14" y="3" width="7" height="5" rx="1.7"/><rect x="3" y="17" width="7" height="4" rx="1.7"/><rect x="14" y="12" width="7" height="9" rx="2"/></svg></button>
+          <span class="title-divider"></span>
           <button type="button" aria-label="Minimize" data-command="minimize" class="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink">
             <span class="material-symbols-outlined text-[15px]" aria-hidden="true">remove</span>
           </button>
@@ -171,7 +178,7 @@
       </div>
 
       <!-- Row 2: Navigation Controls + Floating Glass Omnibox + Action Pills -->
-      <div class="flex items-center gap-2">
+      <div id="navigation" class="flex items-center gap-2">
         <!-- Back, Forward, Reload, Home -->
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" disabled aria-label="Back" data-command="back" class="w-8 h-8 rounded-pill flex items-center justify-center text-ink-dim opacity-40 cursor-not-allowed">
@@ -189,7 +196,7 @@
         </div>
 
         <!-- Unified Liquid Glass Omnibox -->
-        <div class="relative flex-1 max-w-3xl mx-auto">
+        <div id="omnibox" class="relative flex-1 max-w-3xl mx-auto">
           <form class="liquid-pill rounded-pill px-3.5 py-1.5 flex items-center gap-2.5 focus-within:border-lavender/60 focus-within:bg-white/10">
             <span id="omni-icon" class="material-symbols-outlined text-[15px] text-lavender shrink-0" aria-hidden="true">search</span>
             <input id="address-input" aria-label="Address and search" type="text" autocomplete="off" spellcheck="false" value="luxi://speed-dial" placeholder="Search with Google or enter a URL" class="flex-1 bg-transparent border-0 p-0 font-mono text-[12px] text-ink placeholder:text-ink-dim focus:ring-0">
@@ -202,7 +209,7 @@
         </div>
 
         <!-- Right Quick Action Pills: Command Palette, Split View, Bookmark, Browser Menu -->
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div id="page-actions" class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="store-current" data-command="store-current" class="hidden store-button store-primary" aria-label="Add to Luxi">Add to Luxi</button>
           <button type="button" data-command="palette" title="Command palette (Ctrl+Shift+P)" class="liquid-pill px-2.5 py-1.5 rounded-pill flex items-center gap-1.5 text-[12px] text-ink-muted hover:text-ink">
             <span class="material-symbols-outlined text-[16px] text-lavender" aria-hidden="true">manage_search</span>
@@ -211,6 +218,7 @@
           <button type="button" data-command="split" title="Split View" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
             <span class="material-symbols-outlined text-[17px]" aria-hidden="true">splitscreen_right</span>
           </button>
+          <button type="button" id="capture-trigger" data-command="capture-page" class="icon-control" title="Capture page (Ctrl+Shift+S)" aria-label="Capture page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 15v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/><circle cx="12" cy="12" r="4.1"/></svg></button>
           <button type="button" data-command="bookmark" title="Bookmark (Ctrl+D)" class="liquid-pill w-8 h-8 rounded-pill flex items-center justify-center text-ink-muted hover:text-ink">
             <span id="bookmark-icon" class="material-symbols-outlined text-[17px]" aria-hidden="true">star</span>
           </button>
@@ -234,6 +242,11 @@
 
             <!-- FULL BROWSER MENU (⋯) -->
             <div id="browser-menu" class="hidden liquid-glass-strong rounded-panel absolute right-0 top-full mt-2 w-72 p-2 z-50 flex flex-col gap-0.5">
+              <div class="menu-tools">
+                <button type="button" data-command="atlas" title="Tab Atlas (Ctrl+Shift+A)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="10" rx="2"/><rect x="14" y="3" width="7" height="5" rx="1.7"/><rect x="3" y="17" width="7" height="4" rx="1.7"/><rect x="14" y="12" width="7" height="9" rx="2"/></svg>Tab Atlas</button>
+                <button type="button" data-command="capture-page" title="Capture page (Ctrl+Shift+S)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 15v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/><circle cx="12" cy="12" r="4.1"/></svg>Capture</button>
+                <button type="button" data-command="palette" title="Command palette (Ctrl+Shift+P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m7 0h7"/></svg>Commands</button>
+              </div>
               <button type="button" data-command="new" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-lavender" aria-hidden="true">add_box</span>New tab</span>
                 <span class="font-mono text-[11px] text-ink-dim">Ctrl+T</span>
@@ -298,8 +311,10 @@
     <div class="flex-1 flex gap-3 min-h-0 relative">
 
       <!-- Floating Left Liquid Glass Dock -->
-      <aside aria-label="Feature dock" class="liquid-glass rounded-glass w-14 py-3 flex flex-col items-center justify-between shrink-0">
+      <aside id="main-dock" aria-label="Feature dock" class="liquid-glass rounded-glass w-14 py-3 flex flex-col items-center justify-between shrink-0">
         <div class="flex flex-col items-center gap-1.5">
+          <button type="button" data-tool="notes" title="Notes (Ctrl+Shift+Y)" aria-label="Notes" class="dock-btn icon-control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M10 14l1-4 8-8 3 3-8 8z"/></svg></button>
+          <button type="button" data-tool="focus" title="Focus timer" aria-label="Focus timer" class="dock-btn icon-control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 11 3-3m3-3 1.5-1.5"/></svg></button>
           <button type="button" data-panel="workspaces" title="Workspaces" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">workspaces</span>
           </button>
@@ -314,7 +329,6 @@
           </button>
           <button type="button" data-panel="downloads" title="Downloads (Ctrl+J)" class="dock-btn w-10 h-10 rounded-2xl hover:bg-white/10 flex items-center justify-center text-ink-muted hover:text-ink transition-colors relative">
             <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
-            <span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-cyan-tint"></span>
           </button>
         </div>
 
@@ -337,22 +351,23 @@
       <main class="flex-1 liquid-glass rounded-glass flex flex-col overflow-hidden relative">
 
         <div id="page-slot" class="flex flex-1 min-h-0">
-        <section id="view-speed-dial" class="flex-1 flex flex-col items-center justify-center px-8 py-12">
-          <div class="w-full max-w-3xl flex flex-col items-center gap-8">
-
-            <!-- Luminous Luxi Emblem -->
-            <div class="flex flex-col items-center gap-3">
-              <div class="w-16 h-16 rounded-3xl bg-white/10 border border-white/25 flex items-center justify-center shadow-lg">
+        <section id="view-speed-dial" class="flex-1" aria-label="Speed Dial">
+          <canvas id="silk" aria-hidden="true"></canvas>
+          <div id="dial-scroll">
+          <div id="dial-content">
+            <div id="dial-heading">
+              <div id="dial-logo" class="hidden w-16 h-16 rounded-3xl bg-white/10 border border-white/25 flex items-center justify-center shadow-lg">
                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="M7 4V17H18" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path>
                   <circle cx="17.5" cy="6.5" r="2.2" fill="#FFFFFF"></circle>
                 </svg>
               </div>
-              <h1 class="font-display font-bold text-[34px] tracking-tight text-ink">Luxi Browser</h1>
+              <h1><time id="dial-time"></time><span id="dial-suffix"></span></h1>
+              <p id="dial-date"></p>
             </div>
 
             <!-- Liquid Glass Search Bar -->
-            <form class="w-full max-w-xl liquid-pill rounded-pill px-5 py-3 flex items-center gap-3 focus-within:border-lavender/60 focus-within:bg-white/10">
+            <form id="dial-form" class="w-full max-w-xl liquid-pill rounded-pill px-5 py-3 flex items-center gap-3 focus-within:border-lavender/60 focus-within:bg-white/10">
               <span class="material-symbols-outlined text-[20px] text-lavender" aria-hidden="true">search</span>
               <input id="dial-input" aria-label="Search Speed Dial" type="search" maxlength="8192" autocomplete="off" placeholder="Search with Google or enter an address" class="flex-1 bg-transparent border-0 p-0 text-[15px] text-ink placeholder:text-ink-dim focus:ring-0">
               <button type="submit" aria-label="Go" class="w-9 h-9 rounded-pill bg-lavender text-obsidian hover:bg-white flex items-center justify-center transition-colors">
@@ -366,7 +381,7 @@
             </div>
 
             <!-- Speed Dial Grid -->
-            <div class="w-full flex flex-col gap-4">
+            <div id="dial-links" class="w-full flex flex-col gap-4">
               <div class="flex items-center justify-between px-1">
                 <span class="text-[13px] font-semibold tracking-wide text-ink-muted">Speed Dial</span>
                 <button type="button" data-command="add-shortcut" class="liquid-pill px-3 py-1 rounded-pill flex items-center gap-1.5 text-[12px] font-medium text-ink">
@@ -434,6 +449,15 @@
               </div>
             </div>
 
+          </div>
+          </div>
+          <div id="home-controls">
+            <button type="button" class="home-pill" data-tool="focus" title="Focus timer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M10 2h4m-2 11 3-3m3-3 1.5-1.5"/></svg><span id="focus-label">Focus</span>
+            </button>
+            <button type="button" class="home-pill" data-tool="customize" title="Customize Speed Dial" aria-label="Customize Speed Dial">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span>Customize</span>
+            </button>
           </div>
         </section>
 
@@ -549,6 +573,12 @@
   </div>
 
   <script src="quick-answer.js"></script>
+  <script src="silk.js"></script>
   <script src="chrome.js"></script>
+  <script src="home.js"></script>
+  <script src="notes.js"></script>
+  <script src="focus.js"></script>
+  <script src="atlas.js"></script>
+  <script src="capture.js"></script>
 </body>
 </html>

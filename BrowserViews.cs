@@ -15,7 +15,8 @@ public partial class BrowserWindow
 
     private static WebView2CompositionControl CreatePageView() => new()
     {
-        DefaultBackgroundColor = System.Drawing.Color.FromArgb(18, 19, 27),
+        // Unstyled documents expect a white paper background for their default black text.
+        DefaultBackgroundColor = System.Drawing.Color.White,
         Visibility = Visibility.Hidden
     };
 
@@ -151,6 +152,7 @@ public partial class BrowserWindow
             }
             if (latestNavigation == e.NavigationId) return;
             latestNavigation = e.NavigationId;
+            ForgetTabPreview(tab);
             tab.Loading = true;
             historyGeneration = searchHistoryGeneration;
             browsingGeneration = browsingHistoryGeneration;
@@ -160,7 +162,10 @@ public partial class BrowserWindow
         core.SourceChanged += (_, _) =>
         {
             if (Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            {
+                if (tab.Data.Url != core.Source) ForgetTabPreview(tab);
                 tab.Data.Url = core.Source;
+            }
             if (tab == focused) SyncAddress();
             Changed();
         };

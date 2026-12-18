@@ -1,0 +1,105 @@
+/* Capture stays on a separate, local surface. Nothing from the editor UI is exported. */
+#capture-editor {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  border:0; padding:16px 22px 18px; margin:0; overflow:hidden; box-sizing:border-box;
+  color:#f7f7fa; background:#050507; user-select:none; font:13px Inter,sans-serif;
+}
+#capture-editor[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; gap:12px }
+#capture-editor::backdrop { background:#050507 }
+#capture-editor .cap-head, #capture-editor .cap-info, #capture-editor .cap-title,
+#capture-editor .cap-toolbar, #capture-editor .cap-toolbar>div, #capture-output {
+  display:flex; align-items:center;
+}
+#capture-editor .cap-head, #capture-editor .cap-info { justify-content:space-between; gap:14px }
+#capture-editor .cap-title { gap:10px }
+#capture-editor .cap-logo {
+  display:grid; place-items:center; width:34px; height:34px; border-radius:12px;
+  background:linear-gradient(125deg,#ffffff23,#ffffff09); border:1px solid #ffffff38;
+  box-shadow:inset 0 1px #ffffff18;
+}
+#capture-title { font:700 18px/1.3 'Plus Jakarta Sans',Inter,sans-serif; letter-spacing:-.03em; margin:0 }
+#capture-private { border:1px solid #ffffff29; border-radius:99px; padding:4px 8px; color:#cdced5; font-size:11px }
+#capture-output { gap:8px }
+#capture-editor button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; flex:none; margin:0;
+  background:transparent; border:1px solid transparent; border-radius:99px; padding:0;
+  width:34px; height:34px; cursor:pointer; color:#d7d7de; font:500 12px Inter,sans-serif;
+  transition:background .14s ease-out,color .14s ease-out;
+}
+#capture-editor button:disabled { opacity:.3; cursor:default }
+#capture-editor button:hover:enabled { background-color:#ffffff17; color:#fff }
+#capture-editor button:focus-visible { outline:1px solid white; outline-offset:1px }
+#capture-editor #capture-copy, #capture-editor #capture-save {
+  width:auto; padding:0 14px; font-weight:600; background:#ffffff0f; border-color:#ffffff28; color:white;
+}
+#capture-editor #capture-copy:hover:enabled { background:#ffffff1e }
+#capture-editor #capture-save, #capture-tools button[aria-pressed=true],
+#capture-tools button[aria-pressed=true]:hover:enabled {
+  color:#09090b; background:#fff; box-shadow:0 1px 6px #0004;
+}
+#capture-editor #capture-save:hover:enabled { background:#e7e7eb; color:#050507 }
+#capture-editor #capture-close { margin-left:5px }
+#capture-output svg { width:16px; height:16px }
+#capture-stage {
+  position:relative; min-height:0; overflow:hidden; border:1px solid #ffffff1e; border-radius:20px;
+  background:radial-gradient(circle,#ffffff13 .8px,transparent 1px) center/15px 15px,
+             radial-gradient(ellipse at 50% 43%,#202025,#0c0c10 80%);
+  box-shadow:inset 0 1px #ffffff0c;
+}
+#capture-photo {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); overflow:hidden;
+  touch-action:none; box-shadow:0 8px 30px #0009, 0 0 0 1px #ffffff38; outline:0;
+}
+#capture-photo canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+#capture-selection {
+  position:absolute; box-shadow:0 0 0 20000px #030305a8,inset 0 0 0 1px #ffffffbf,0 0 0 1px #05050777;
+  overflow:hidden; pointer-events:none;
+}
+#capture-selection.cap-grid {
+  background:linear-gradient(90deg,#ffffff69 1px,transparent 1px) 0 0/33.33333% 100%,
+             linear-gradient(#ffffff69 1px,transparent 1px) 0 0/100% 33.33333%;
+}
+#capture-selection:not(.cap-handles) i { display:none }
+#capture-selection.cap-handles i { position:absolute; width:14px; height:14px; border:0 solid white; filter:drop-shadow(0 0 1px #000b) }
+#capture-selection i:nth-child(1) { left:0; top:0; border-width:3px 0 0 3px }
+#capture-selection i:nth-child(2) { right:0; top:0; border-width:3px 3px 0 0 }
+#capture-selection i:nth-child(3) { right:0; bottom:0; border-width:0 3px 3px 0 }
+#capture-selection i:nth-child(4) { left:0; bottom:0; border-width:0 0 3px 3px }
+#capture-selection i:nth-child(5) { left:calc(50% - 7px); top:0; border-top-width:3px }
+#capture-selection i:nth-child(6) { right:0; top:calc(50% - 7px); border-right-width:3px }
+#capture-selection i:nth-child(7) { left:calc(50% - 7px); bottom:0; border-bottom-width:3px }
+#capture-selection i:nth-child(8) { left:0; top:calc(50% - 7px); border-left-width:3px }
+#capture-editor .cap-info { font-size:12px; color:#b4b5bd; padding:0 5px; min-height:17px }
+#capture-hint { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#capture-size { font:11px 'JetBrains Mono',monospace; flex:none }
+#capture-editor .cap-toolbar {
+  justify-self:center; border-radius:99px; padding:6px; max-width:100%;
+  box-shadow:inset 0 1px #ffffff20,0 7px 34px #0009;
+}
+#capture-editor .cap-toolbar>div { gap:3px }
+#capture-editor .cap-toolbar>div+div::before {
+  content:""; height:20px; width:1px; margin:0 7px; background:#ffffff24;
+}
+#capture-colors button[id^=capture-ink-] { width:25px; height:30px }
+#capture-colors button[id^=capture-ink-]::before {
+  content:""; width:15px; height:15px; background:var(--cap-ink); border-radius:50%;
+}
+#capture-colors button[aria-pressed=true]::before { outline:1px solid #fff; outline-offset:3px }
+#capture-weight::before { content:""; width:var(--cap-weight); height:var(--cap-weight); background:currentColor; border-radius:50% }
+@media (max-width:700px), (max-height:500px) {
+  #capture-editor { padding:10px 12px 12px }
+  #capture-editor[open] { gap:8px }
+  #capture-editor .cap-toolbar>div { gap:1px }
+  #capture-editor .cap-toolbar>div+div::before { margin:0 5px }
+  #capture-editor .cap-toolbar button { width:30px; height:30px }
+  #capture-colors button[id^=capture-ink-] { width:23px }
+}
+@media (max-width:510px) {
+  #capture-editor .cap-toolbar { flex-wrap:wrap; justify-content:center; padding:5px; border-radius:18px; gap:4px }
+  #capture-editor #capture-copy, #capture-editor #capture-save { padding:0 9px }
+  #capture-editor .cap-logo { display:none }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #capture-editor[open] .cap-toolbar { animation:cap-reveal .2s ease-out }
+  @keyframes cap-reveal { from { opacity:0; transform:translateY(6px) } }
+}

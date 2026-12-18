@@ -1,0 +1,25 @@
+#notes-pad { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); color:#eeeef1; font-size:13px }
+#notes-pad [hidden] { display:none }
+#notes-pad button { font-size:12px; border-radius:10px; padding:6px 9px; background:#ffffff09; transition:background .15s }
+#notes-pad button:enabled:hover { background:#ffffff1a }
+#notes-pad button:disabled { opacity:.42; cursor:default }
+.notes-head,.notes-foot,#notes-source,#notes-list button { display:flex; align-items:center; gap:6px; justify-content:space-between }
+#notes-search { flex:1; width:0 }
+#notes-pad #notes-new { color:#101013; background:var(--accent,#fff); border-radius:14px; padding:10px 13px; font-weight:600 }
+#notes-list { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; max-height:clamp(80px,22vh,230px); overflow:auto; color:#bcbcc4 }
+#notes-list:empty { display:none }
+#notes-list button { width:100%; text-align:left; padding-block:9px }
+#notes-list button[aria-pressed=true] { color:white; background:#ffffff15; box-shadow:inset 2px 0 var(--accent,#fff) }
+#notes-list button span,#notes-link { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#notes-list small,#notes-count { color:#aaaab6; font:10px "JetBrains Mono",monospace; white-space:nowrap }
+.notes-sheet { border-radius:17px; border:1px solid #ffffff24; background:linear-gradient(150deg,#ffffff09,#08080b70); padding:10px }
+.notes-sheet:focus-within { border-color:#ffffff66 }
+#notes-editor { width:100%; display:block; min-height:126px; height:clamp(150px,32vh,520px); font:14px/1.72 Inter,sans-serif; color:#f5f5fa; resize:vertical; padding:6px; background:transparent; border:0; outline:0; caret-color:var(--accent,#fff) }
+#notes-editor::placeholder { color:#9999a5 }
+.notes-foot { border-top:1px solid #ffffff14; padding-top:8px; flex-wrap:wrap }
+#notes-source { padding:6px 0 10px; color:var(--accent,#fff) }
+#notes-pad #notes-link { font:11px "JetBrains Mono",monospace; text-decoration:underline; text-underline-offset:3px }
+#notes-pad #notes-remove { background:transparent; color:#c7c7cf }
+#notes-pad #notes-remove:hover:enabled { background:#ffffff14; color:#fff }
+#notes-status { color:#b4b4bf; font-size:11px; line-height:1.6; text-align:center }
+#notes-pad #notes-undo { border:1px solid #ffffff28; padding:10px }

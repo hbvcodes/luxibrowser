@@ -433,6 +433,7 @@ public partial class BrowserWindow : Window
     private void SelectTab(BrowserTab tab)
     {
         if (!tabs.Contains(tab)) return;
+        if (active != tab) CacheTabPreview(active);
         CloseExtensionPopup();
         if (tab.Data.Workspace != workspace)
         {
@@ -472,6 +473,7 @@ public partial class BrowserWindow : Window
         int index = tabs.IndexOf(tab);
         closedTabs.Push(tab.Data);
         tabs.Remove(tab);
+        ForgetTabPreview(tab);
         DisposeView(tab);
         if (tab == comparison) comparison = null;
         if (tab == active)
@@ -638,6 +640,7 @@ public partial class BrowserWindow : Window
         tab.HeldUnloaded = tab.Failed = false;
         if (InternalPageTitle(url) is { } title)
         {
+            ForgetTabPreview(tab);
             tab.Data.Title = title;
             DisposeView(tab);
         }

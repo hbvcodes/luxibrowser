@@ -190,6 +190,7 @@ public partial class BrowserWindow
             active?.Data.Url.Length == 0 ? active : comparison?.Data.Url.Length == 0 ? comparison : null;
         var data = new
         {
+            home = HomeAppearance(), isWebPage = core is not null,
             focusDial, dialId = dialTab?.InstanceId, focusedId = focused?.InstanceId,
             openDials = tabs.Where(tab => tab.Data.Url.Length == 0).Select(tab => tab.InstanceId),
             workspace, workspaces = workspaces.Select((name, index) => new { name, index, count = tabs.Count(t => t.Data.Workspace == name) }),
@@ -221,6 +222,7 @@ public partial class BrowserWindow
             right = preferences.SidebarRight, sidebar = Math.Clamp(preferences.SidebarWidth, 145, 350)
         };
         SendChrome(new { type = "state", data });
+        RefreshAtlas();
     }
 
     private void SendChromeAppearance()
@@ -254,8 +256,11 @@ public partial class BrowserWindow
             var message = document.RootElement;
             if (message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("action", out var command) ||
                 command.ValueKind != JsonValueKind.String || !message.TryGetProperty("value", out var value)) return;
+            if (HandleAtlasCommand(command.GetString(), value) || HandleCaptureCommand(command.GetString(), value)) return;
             switch (command.GetString())
             {
+                case "tool-view": CloseChromePanel(notify: false); return;
+                case "home-setting": EditHomeAppearance(value); return;
                 case "ready":
                     chromeReady = true;
                     SendChromeAppearance();
@@ -327,6 +332,7 @@ public partial class BrowserWindow
                 case "reload": CurrentCore()?.Reload(); break;
                 case "home": Navigate(preferences.Homepage); break;
                 case "palette": ShowPalette(); break;
+                case "customize-home": ShowDockTool("customize"); break;
                 case "split": ShowSplitPicker(); break;
                 case "bookmark": ToggleChromeBookmark(); break;
                 case "add-shortcut": AddShortcut(); break;

@@ -1,4 +1,16 @@
-# Luxi Beta 0.0.9
+# Luxi Beta 0.1.0
+
+**Speed Dial** now has two original animated scenes, Silk and Orbit, a still mode, six light colours, clock options and a personal greeting. Choose **Customize** to make it yours.
+
+- **Tab Atlas** · Ctrl+Shift+A brings up a searchable overview with in-memory page previews and multi-tab workspace moves. Private tabs skip previews.
+- **Capture** · Ctrl+Shift+S captures the visible webpage. Crop, draw, add arrows or numbered steps, redact, undo and export to PNG or the clipboard.
+- **Notes** · Ctrl+Shift+Y opens a searchable local notebook with page attachments and undo deletion. Private notes stay in memory.
+- **Focus** · Pick a timer and optional Breeze or Rain ambience in the dock.
+- **Command palette** · Copy links without common tracking tags, copy Markdown links or manage saved snapshots.
+
+From an installed beta choose **Browser menu → Check for updates → Download update → Restart to update**. The unsigned Windows x64 installer is for fresh installations.
+
+## Included from 0.0.9
 
 Open a new tab with **+** or **Ctrl+T** and start typing immediately. Speed Dial now focuses the search box, keeps drafts separate across open tabs and leaves the **+** button visible on crowded tab strips.
 

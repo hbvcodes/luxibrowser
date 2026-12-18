@@ -68,6 +68,12 @@ public sealed class Preferences
     public bool SidebarRight { get; set; }
     public int SidebarWidth { get; set; } = 235;
     public int DialColumns { get; set; } = 4;
+    public string DialScene { get; set; } = "silk";
+    public bool SceneMotion { get; set; } = true;
+    public string ClockStyle { get; set; } = "24";
+    public bool ClockSeconds { get; set; }
+    public bool ShowShortcuts { get; set; } = true;
+    public string GreetingName { get; set; } = "";
 }
 public sealed class SessionData
 {
