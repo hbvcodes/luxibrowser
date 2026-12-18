@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.2','Sign-in popups','Sign-in tabs can now return results to the original page and close automatically. Luxi keeps both tabs awake for up to ten minutes.'],
     ['0.1.1','Your update guide','Review everything added since your last version. Reopen this guide from the browser menu.'],
     ['0.1.0','Tab Atlas','Search tabs visually and move several into a workspace with Ctrl+Shift+A.'],
     ['0.1.0','Capture','Crop, draw, number steps and redact a screenshot with Ctrl+Shift+S. Save a PNG or copy it.'],

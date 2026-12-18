@@ -158,6 +158,15 @@ public partial class BrowserWindow : Window
         PreviewKeyDown += Shortcut;
         Closing += async (_, e) =>
         {
+            // The WPF wrapper synchronously calls Window.Close before our CoreWebView2
+            // handler runs. Only the requesting popup may close, never the host.
+            if (new System.Diagnostics.StackTrace().GetFrames().Any(frame =>
+                frame.GetMethod() is { Name: "CoreWebView2_WindowCloseRequested" } method &&
+                method.DeclaringType?.Assembly == typeof(Microsoft.Web.WebView2.Wpf.WebView2CompositionControl).Assembly))
+            {
+                e.Cancel = true;
+                return;
+            }
             if (canClose) return;
             e.Cancel = true;
             if (closing) return;
@@ -465,13 +474,15 @@ public partial class BrowserWindow : Window
 
     private readonly Stack<TabRecord> closedTabs = new();
 
-    private void CloseTab(BrowserTab tab)
+    private void CloseTab(BrowserTab tab) => CloseTabInternal(tab, true);
+
+    private void CloseTabInternal(BrowserTab tab, bool remember)
     {
         if (!tabs.Contains(tab)) return;
         if (tab.Downloads > 0 && MessageBox.Show(this, "Closing this tab can interrupt its download. Close it?",
                 Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         int index = tabs.IndexOf(tab);
-        closedTabs.Push(tab.Data);
+        if (remember) closedTabs.Push(tab.Data);
         tabs.Remove(tab);
         ForgetTabPreview(tab);
         DisposeView(tab);

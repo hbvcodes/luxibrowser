@@ -224,6 +224,23 @@ internal static class Program
         };
         await Js("search.value='https://article.invalid/';search.form.requestSubmit()");
         await Expect("state.address === 'https://article.invalid/' && state.tabs.some(t => t.title === 'Test reading')", "Search form opens fixture");
+        var opener = Field<BrowserTab>("focused");
+        await core.ExecuteScriptAsync("sessionStorage.setItem('flow','test'); window.onmessage=e=>window.reply=e.data; window.child=window.open('about:blank','auth')");
+        await Until(() => Task.FromResult(Field<BrowserTab>("focused") != opener), "Popup opens");
+        var popup = Field<BrowserTab>("focused").View!.CoreWebView2;
+        if ((bool)Call("Eligible", opener)! || await popup.ExecuteScriptAsync("!!window.opener && sessionStorage.getItem('flow')==='test'") != "true")
+            throw new Exception("Popup lost sign-in context");
+        popup.AddWebResourceRequestedFilter(url + "*", CoreWebView2WebResourceContext.All);
+        popup.WebResourceRequested += (_, e) =>
+        {
+            const string callback = "<script>window.opener.postMessage(sessionStorage.getItem('flow')==='test'?'ok':'lost','https://article.invalid');setTimeout(()=>window.close(),100)</script>";
+            e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(callback)), 200, "OK", "Content-Type: text/html");
+        };
+        await core.ExecuteScriptAsync("window.child.location='https://article.invalid/callback'");
+        await Until(async () => await core.ExecuteScriptAsync("window.reply==='ok'") == "true", "Popup message");
+        await Until(() => Task.FromResult(!Field<bool>("closing") && Field<BrowserTab>("focused") == opener), "Only popup closes");
+        await Until(async () => Field<BrowserTab>("focused") == opener &&
+            await core.ExecuteScriptAsync("window.child.closed && window.reply==='ok' && sessionStorage.getItem('flow')==='test'") == "true", "Popup returns sign-in result");
         await Js("document.querySelector('[data-command=reader]').click()");
         await Expect("visible(reader) && byId('reader-meta').innerText.includes('min read')", "Article and reading time");
         await Js("reader.querySelector('button[data-theme=graphite]').click();byId('reader-larger').click();byId('reader-width').click();readerContent.scrollTop=1000");

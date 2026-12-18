@@ -128,6 +128,44 @@ public partial class BrowserWindow
         }
     }
 
+    private readonly Dictionary<BrowserTab, (BrowserTab Parent, long Started)> popupLinks = new();
+
+    private async Task OpenPopup(BrowserTab parent, WebView2CompositionControl source, CoreWebView2NewWindowRequestedEventArgs request)
+    {
+        request.Handled = true;
+        var url = string.IsNullOrEmpty(request.Uri) ? "about:blank" : request.Uri;
+        if (closing || parent.View != source || (url != "about:blank" &&
+            (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))) return;
+
+        using var deferral = request.GetDeferral();
+        var view = CreatePageView();
+        var child = new BrowserTab(new TabRecord { Workspace = parent.Data.Workspace, Url = url, Title = url })
+        {
+            View = view, State = ViewState.Live, RecordNextNavigation = true
+        };
+        popupLinks[child] = (parent, Environment.TickCount64);
+        viewport.Children.Add(view);
+        try
+        {
+            // WebView2 must perform the first navigation to preserve the opener and session context.
+            await InitializePageView(view);
+            if (closing || parent.View != source) return;
+            ConfigureView(child, view);
+            request.NewWindow = view.CoreWebView2;
+            tabs.Add(child);
+            SelectTab(child);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!closing) status.Text = "Could not open popup";
+            Debug.WriteLine(ex);
+        }
+        finally
+        {
+            if (!tabs.Contains(child)) DisposeView(child);
+        }
+    }
+
     private void ConfigureView(BrowserTab tab, WebView2CompositionControl view)
     {
         var core = view.CoreWebView2;
@@ -145,6 +183,7 @@ public partial class BrowserWindow
         long browsingGeneration = browsingHistoryGeneration;
         core.NavigationStarting += (_, e) =>
         {
+            if (e.Uri == "about:blank" && popupLinks.ContainsKey(tab)) return;
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             {
                 e.Cancel = true;
@@ -205,12 +244,13 @@ public partial class BrowserWindow
                 Changed();
             }
         };
-        core.NewWindowRequested += (_, e) =>
+        core.NewWindowRequested += async (_, e) => await OpenPopup(tab, view, e);
+        core.WindowCloseRequested += (_, _) => Dispatcher.BeginInvoke(() =>
         {
-            e.Handled = true;
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-                Dispatcher.BeginInvoke(() => { if (!closing) NewTab(uri.AbsoluteUri); });
-        };
+            if (closing || tab.View != view || !popupLinks.TryGetValue(tab, out var link)) return;
+            if (tab == active && link.Parent.Data.Workspace == workspace) SelectTab(link.Parent);
+            CloseTabInternal(tab, false);
+        });
         core.PermissionRequested += (_, e) =>
         {
             if (!e.IsUserInitiated) { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; return; }
@@ -316,6 +356,9 @@ public partial class BrowserWindow
 
     private void DisposeView(BrowserTab tab)
     {
+        popupLinks.Remove(tab);
+        foreach (var child in popupLinks.Where(pair => pair.Value.Parent == tab).Select(pair => pair.Key).ToArray())
+            popupLinks.Remove(child);
         tab.Loading = false;
         var view = tab.View;
         tab.View = null;
@@ -325,7 +368,9 @@ public partial class BrowserWindow
         view.Dispose();
     }
 
-    private bool Eligible(BrowserTab tab) => !tab.Loading && !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab);
+    private bool Eligible(BrowserTab tab) => !tab.Loading && !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab)
+        && !popupLinks.Any(pair => (pair.Key == tab || pair.Value.Parent == tab)
+            && Environment.TickCount64 - pair.Value.Started < 600_000);
 
     private async Task Sweep()
     {

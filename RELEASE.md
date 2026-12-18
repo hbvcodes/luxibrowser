@@ -1,4 +1,10 @@
-# Luxi Beta 0.1.1
+# Luxi Beta 0.1.2
+
+Sign-in popups now keep their connection to the original page, including when a site opens a blank popup before redirecting. They can send results back and close automatically. Luxi protects both tabs from automatic unloading for up to ten minutes.
+
+After updating, start sign-in again from the original site. An expired or missing sign-in session cannot be recovered by refreshing the error page.
+
+## Included from 0.1.1
 
 After an upgrade, **Update successful** offers two choices. **See new features** covers every release since your previous version. **Read full feature list** shows the whole guide. Reopen it from **Browser menu → What’s new** and change the starting version anytime.
 
