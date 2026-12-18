@@ -21,6 +21,11 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        if (e.Args.Length == 0 && BrowserWindow.WakeTrayWindow())
+        {
+            Shutdown();
+            return;
+        }
         running = new Mutex(false, "LuxiBrowser.Running.E076C3AC");
         if (SystemParameters.HighContrast)
         {

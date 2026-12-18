@@ -57,7 +57,8 @@ public partial class BrowserWindow
                 e.State = CoreWebView2PermissionState.Deny;
                 var kind = e.PermissionKind;
                 string origin = SiteOrigin(e.Uri);
-                if (origin == "Unknown origin" || kind == CoreWebView2PermissionKind.UnknownPermission ||
+                if (!IsVisible || WindowState == System.Windows.WindowState.Minimized ||
+                    origin == "Unknown origin" || kind == CoreWebView2PermissionKind.UnknownPermission ||
                     (!e.IsUserInitiated && (kind != CoreWebView2PermissionKind.Notifications || origin != SiteOrigin(core.Source)))) return;
                 string action = kind switch
                 {
@@ -76,6 +77,7 @@ public partial class BrowserWindow
                 {
                     e.State = CoreWebView2PermissionState.Allow;
                     e.SavesInProfile = !isPrivate;
+                    if (kind == CoreWebView2PermissionKind.Notifications) SetNotificationOrigin(origin, true);
                 }
             }
             catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
@@ -113,7 +115,10 @@ public partial class BrowserWindow
             int id = ++noticeId;
             notices[id] = (tab, n, origin, tag);
             n.CloseRequested += (_, _) => EndNotice(id, fromSite: true);
-            SendChrome(new { type = "notice", id, origin, title = n.Title, body = n.Body, sticky = n.RequiresInteraction });
+            if (!isPrivate && (!IsVisible || WindowState == System.Windows.WindowState.Minimized || (ShowInTaskbar && !IsActive)))
+                ShowDesktopNotice(id, origin, n.Title, n.Body, n.RequiresInteraction);
+            else
+                SendChrome(new { type = "notice", id, origin, title = n.Title, body = n.Body, sticky = n.RequiresInteraction });
             n.ReportShown();
         };
     }
@@ -121,11 +126,17 @@ public partial class BrowserWindow
     private void EndNotice(int id, bool clicked = false, bool fromSite = false)
     {
         if (!notices.Remove(id, out var item)) return;
+        if (desktopNotices.Remove(id, out var card))
+        {
+            card.Close();
+            PositionDesktopNotices();
+        }
         SendChrome(new { type = "notice", id, remove = true });
         try
         {
             if (clicked && !closing && tabs.Contains(item.Tab))
             {
+                RestoreBrowser();
                 SelectTab(item.Tab);
                 item.Notice.ReportClicked();
             }

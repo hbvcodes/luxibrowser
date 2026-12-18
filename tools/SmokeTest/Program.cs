@@ -237,6 +237,38 @@ internal static class Program
         await Expect("byId('notices').textContent.includes('Dismiss me')", "Second notification delivered");
         await core.ExecuteScriptAsync("window.nextNotice.close()");
         await Expect("!byId('notices').childElementCount", "Site can withdraw notification");
+        var other = (BrowserTab)Call("NewTab", "", true)!;
+        if ((bool)Call("Eligible", opener)!) throw new Exception("Notification tab can be unloaded");
+        var cards = Field<Dictionary<int, Window>>("desktopNotices");
+        await core.ExecuteScriptAsync("window.pendingNotice=new Notification('Pending alert');void 0");
+        await Expect("byId('notices').textContent.includes('Pending alert')", "Pending alert in window");
+        window.WindowState = WindowState.Minimized;
+        await Until(() => Task.FromResult(cards.Count == 1), "Pending alert moves to desktop");
+        await core.ExecuteScriptAsync("window.pendingNotice.close()");
+        await Until(() => Task.FromResult(cards.Count == 0), "Desktop alert withdrawn");
+        window.WindowState = WindowState.Normal;
+        foreach (bool tray in new[] { false, true })
+        {
+            Call("SelectTab", other);
+            if (tray) window.Close();
+            else window.WindowState = WindowState.Minimized;
+            await Until(() => Task.FromResult(tray ? !window.IsVisible && !Field<bool>("closing") :
+                window.WindowState == WindowState.Minimized), tray ? "Window closed to tray" : "Minimized");
+            await core.ExecuteScriptAsync("window.clicked=false;window.desktop=new Notification('Luxi test',{body:'Tab routing'});desktop.onclick=()=>window.clicked=true;void 0");
+            await Until(() => Task.FromResult(cards.Count == 1), "Desktop notification delivered");
+            var card = cards.Values.Single();
+            var panel = (System.Windows.Controls.DockPanel)((System.Windows.Controls.Border)card.Content).Child;
+            var openNotice = (System.Windows.Controls.Button)panel.Children[1];
+            openNotice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            await Until(async () => window.IsVisible && window.WindowState != WindowState.Minimized && cards.Count == 0 &&
+                Field<BrowserTab>("focused") == opener && await core.ExecuteScriptAsync("window.clicked===true") == "true",
+                "Restored sending tab and delivered desktop click");
+        }
+        window.Close();
+        if (!(bool)typeof(BrowserWindow).GetMethod("WakeTrayWindow", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!)
+            throw new Exception("Tray wake signal missing");
+        await Until(() => Task.FromResult(window.IsVisible), "Launching Luxi restores tray session");
+        Call("CloseTab", other);
         await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications, url, CoreWebView2PermissionState.Deny);
         await Until(async () => await core.ExecuteScriptAsync("Notification.permission==='denied'") == "true", "Block notifications");
         await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications, url, CoreWebView2PermissionState.Default);

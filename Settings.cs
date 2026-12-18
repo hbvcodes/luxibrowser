@@ -128,17 +128,19 @@ public partial class BrowserWindow
                 Number("Ordinary live-view soft cap", preferences.LiveCap, 1, 20, value => preferences.LiveCap = value);
                 Number("Idle time in seconds", preferences.IdleSeconds, 5, 3600, value => preferences.IdleSeconds = value);
             }
-            if (Includes(2, "startup session restore protected reopen homepage search engine aliases"))
+            if (Includes(2, "startup session restore protected reopen homepage search engine aliases background notifications tray"))
             {
                 Header("Startup and search", () =>
                 {
                     preferences.RestoreSession = defaults.RestoreSession;
+                    preferences.BackgroundNotifications = defaults.BackgroundNotifications;
                     preferences.RestoreProtected = defaults.RestoreProtected;
                     preferences.Homepage = defaults.Homepage;
                     preferences.SearchUrl = defaults.SearchUrl;
                     Changed(); Render();
                 });
                 Check("Restore previous session", preferences.RestoreSession, value => preferences.RestoreSession = value);
+                Check("Keep Luxi in the tray when notification tabs are open", preferences.BackgroundNotifications, value => preferences.BackgroundNotifications = value);
                 Check("Reopen protected tabs at startup", preferences.RestoreProtected, value => preferences.RestoreProtected = value);
                 TextSetting("Homepage", preferences.Homepage, value =>
                 {

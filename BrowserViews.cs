@@ -73,6 +73,7 @@ public partial class BrowserWindow
         if (tab.Data.KeepRunning) reasons.Add("Keep running");
         if (EffectiveMode(tab) == ResourceMode.Performance) reasons.Add("Performance");
         if (HasActivity(tab)) reasons.Add("Audio or download");
+        if (ReceivesNotifications(tab)) reasons.Add("Notifications");
         if (IsForeground(tab)) reasons.Add("Foreground");
         string state = tab.State == ViewState.Unloaded ? "Unloaded · reopens on selection" : tab.State.ToString();
         return reasons.Count == 0 ? state : state + " · " + string.Join(" · ", reasons);
@@ -198,12 +199,14 @@ public partial class BrowserWindow
             if (firstNavigation && restoring) restoredNavigation = e.NavigationId;
             firstNavigation = false;
         };
-        core.SourceChanged += (_, _) =>
+        core.SourceChanged += (_, change) =>
         {
             if (Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             {
+                if (change.IsNewDocument) ClearSiteUi(tab);
                 if (tab.Data.Url != core.Source) ForgetTabPreview(tab);
                 tab.Data.Url = core.Source;
+                if (change.IsNewDocument) _ = RefreshNotificationPermission(tab, core);
             }
             if (tab == focused) SyncAddress();
             Changed();
@@ -354,7 +357,7 @@ public partial class BrowserWindow
         view.Dispose();
     }
 
-    private bool Eligible(BrowserTab tab) => !tab.Loading && !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab)
+    private bool Eligible(BrowserTab tab) => !tab.Loading && !IsForeground(tab) && !IsProtected(tab) && !HasActivity(tab) && !ReceivesNotifications(tab)
         && !popupLinks.Any(pair => (pair.Key == tab || pair.Value.Parent == tab)
             && Environment.TickCount64 - pair.Value.Started < 600_000);
 
@@ -370,7 +373,7 @@ public partial class BrowserWindow
             bool changed = false;
             var candidates = tabs.Where(t => t.State is ViewState.Live or ViewState.Suspended && Eligible(t))
                 .OrderBy(t => EffectiveMode(t) == ResourceMode.MemorySaver ? 0 : 1).ThenBy(t => t.LastActive).ToArray();
-            int ordinaryCount = tabs.Count(t => t.View is not null && !IsProtected(t) && !HasActivity(t));
+            int ordinaryCount = tabs.Count(t => t.View is not null && !IsProtected(t) && !HasActivity(t) && !ReceivesNotifications(t));
             foreach (var tab in tabs.Where(t => t.State == ViewState.Live && t.View?.CoreWebView2 is not null))
             {
                 var core = tab.View!.CoreWebView2;

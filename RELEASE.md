@@ -1,4 +1,10 @@
-# Luxi Beta 0.1.3
+# Luxi Beta 0.1.4
+
+Luxi shows desktop alerts when its window is in the background, minimized or closed to the system tray. Click an alert to restore its original workspace and tab and send the click back to the site.
+
+Leave the site tab open with notifications allowed. Closing the window keeps Luxi running in the tray while a regular notification tab is open. Launch Luxi again to return, or right-click its tray icon and choose **Quit Luxi** to stop delivery. Disable this behaviour under **Settings → Startup and search**. Private windows do not run in the tray or show desktop alerts.
+
+## Included from 0.1.3
 
 Website notifications appear inside Luxi while the browser is open. Click to return to the sending tab or dismiss with ×. For a previously blocked HTTPS site, open **Site controls → Notifications → Allow** and reload.
 

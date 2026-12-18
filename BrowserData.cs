@@ -54,6 +54,7 @@ public sealed class Preferences
     public bool VerticalTabs { get; set; }
     public bool RestoreProtected { get; set; }
     public bool RestoreSession { get; set; } = true;
+    public bool BackgroundNotifications { get; set; } = true;
     public string Homepage { get; set; } = "";
     public string SearchUrl
     {

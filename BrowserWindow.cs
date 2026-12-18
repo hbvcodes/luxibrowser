@@ -156,6 +156,7 @@ public partial class BrowserWindow : Window
         autosave.Tick += async (_, _) => { autosave.Stop(); await Save(); };
         suggestionsDelay.Tick += (_, _) => { suggestionsDelay.Stop(); UpdateSuggestions(); };
         PreviewKeyDown += Shortcut;
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) MoveNoticesToDesktop(); };
         Closing += async (_, e) =>
         {
             // The WPF wrapper synchronously calls Window.Close before our CoreWebView2
@@ -170,7 +171,9 @@ public partial class BrowserWindow : Window
             if (canClose) return;
             e.Cancel = true;
             if (closing) return;
+            if (TryCloseToTray()) return;
             closing = true;
+            RemoveTray();
             siteAnswer?.TrySetResult(null);
             if (promptFrame is not null) promptFrame.Continue = false;
             scheduler.Stop();

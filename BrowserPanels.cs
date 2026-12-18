@@ -732,6 +732,7 @@ public partial class BrowserWindow
                         try
                         {
                             await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications, SiteOrigin(uri.AbsoluteUri), choice);
+                            SetNotificationOrigin(SiteOrigin(uri.AbsoluteUri), choice == CoreWebView2PermissionState.Allow);
                             status.Text = "Notifications · " + label + " · Reload the page";
                         }
                         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
@@ -747,6 +748,7 @@ public partial class BrowserWindow
                     foreach (var setting in await core.Profile.GetNonDefaultPermissionSettingsAsync())
                         if (string.Equals(SiteOrigin(setting.PermissionOrigin), SiteOrigin(origin), StringComparison.OrdinalIgnoreCase))
                             await core.Profile.SetPermissionStateAsync(setting.PermissionKind, origin, CoreWebView2PermissionState.Default);
+                    SetNotificationOrigin(SiteOrigin(origin), false);
                     status.Text = "Permissions reset · " + uri.IdnHost;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
