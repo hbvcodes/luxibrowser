@@ -1,6 +1,8 @@
 # Luxi Browser
 
-Luxi Beta 0.1.0 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.1 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+
+After an upgrade, see changes since your previous version or read the full feature list. Reopen **Browser menu → What’s new** to compare versions offline.
 
 ## New in 0.1.0
 

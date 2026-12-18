@@ -1,4 +1,10 @@
-# Luxi Beta 0.1.0
+# Luxi Beta 0.1.1
+
+After an upgrade, **Update successful** offers two choices. **See new features** covers every release since your previous version. **Read full feature list** shows the whole guide. Reopen it from **Browser menu → What’s new** and change the starting version anytime.
+
+Older installs may need you to choose the starting version once. The guide works offline. Use **Check for updates** in an existing beta or the unsigned Windows x64 installer for a fresh installation.
+
+## Included from 0.1.0
 
 **Speed Dial** now has two original animated scenes, Silk and Orbit, a still mode, six light colours, clock options and a personal greeting. Choose **Customize** to make it yours.
 

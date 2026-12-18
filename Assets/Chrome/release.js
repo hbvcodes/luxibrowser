@@ -1,0 +1,102 @@
+'use strict';
+(() => {
+  const releases = [
+    ['0.1.1','Your update guide','Review everything added since your last version. Reopen this guide from the browser menu.'],
+    ['0.1.0','Tab Atlas','Search tabs visually and move several into a workspace with Ctrl+Shift+A.'],
+    ['0.1.0','Capture','Crop, draw, number steps and redact a screenshot with Ctrl+Shift+S. Save a PNG or copy it.'],
+    ['0.1.0','Notes and Focus','Press Ctrl+Shift+Y for searchable notes and page attachments. Start a focus timer with optional rain or breeze sounds.'],
+    ['0.1.0','Personal Speed Dial','Choose Silk, Orbit or a still background. Set the clock, colour, motion and greeting.'],
+    ['0.1.0','Sharing and snapshots','Copy clean links or Markdown links. Rename or delete saved workspace snapshots.'],
+    ['0.0.9','Instant search','New tabs focus search and keep separate drafts. Preview calculations and unit conversions or search with !yt, !w, !gh, !maps and !img.'],
+    ['0.0.9','Faster tab controls','Drag shortcuts, open them in the background, duplicate or mute tabs, close duplicates and pick recently closed tabs. Ctrl+1–9 switches tabs.'],
+    ['0.0.9','Reading and bookmarks','Organize saved pages, filter unread articles and customize Reader themes and widths. See reading time and progress.'],
+    ['0.0.8','Extension popup refinements','A refined puzzle icon and improved popup sizing keep controls within the window.'],
+    ['0.0.7','Toolbar extensions','Open extension controls from the puzzle button without leaving the page.'],
+    ['0.0.6','Simpler setup','Luxi artwork and a streamlined extensions page with no preselected extensions.'],
+    ['0.0.5','Extension panels','Open supported extension side panels. Some desktop integrations require a supported external browser.'],
+    ['0.0.4','More reliable restarts','The updater waits for the browser to exit before replacing files.'],
+    ['0.0.3','Update verification','Check downloaded update files using SHA-256.'],
+    ['0.0.2','Extensions and sign-ins','Install compatible Chrome Web Store extensions with signature checks. Manage saved passwords and open Windows passkey settings.'],
+    ['0.0.1','Browsing essentials','Search with Google, use Speed Dial, pin and group tabs, switch between horizontal and vertical tabs, and open private windows.'],
+    ['0.0.1','Workspaces and Split View','Organize tabs in workspaces, save sessions, compare two pages and open links beside the current one.'],
+    ['0.0.1','Library and reading','Save bookmarks and articles, use Reader view, find text, view downloads and clear history or searches separately.'],
+    ['0.0.1','Browser tools','Open the command palette with Ctrl+Shift+P. Control media, site permissions, tab memory and background activity. Customize wallpapers and export settings.'],
+    ['0.0.1','In-place updates','Check for beta releases from the browser menu and restart to update.']
+  ];
+  const compare = (a,b) => {
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    return x[0]-y[0] || x[1]-y[1] || x[2]-y[2];
+  };
+  const dialog = document.createElement('dialog');
+  dialog.id = 'release-dialog';
+  dialog.setAttribute('aria-labelledby','release-heading');
+  dialog.innerHTML = `
+    <button id="release-close" aria-label="Close update guide">×</button>
+    <div class="receipt-mark"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></div>
+    <div id="release-version"></div><h2 id="release-heading"></h2>
+    <p id="release-lead"></p>
+    <div class="release-actions"><button id="release-new">See new features</button><button id="release-all">Read full feature list</button></div>
+    <label id="release-range">Changes since <select aria-label="Previous version"></select> ▾</label>
+    <div id="release-items" tabindex="0"></div>`;
+  document.body.append(dialog);
+  const range = dialog.querySelector('select');
+  const list = byId('release-items');
+  let model, origin;
+  function display(full) {
+    const from = range.value;
+    byId('release-range').hidden = full;
+    byId('release-new').setAttribute('aria-pressed', String(!full));
+    byId('release-all').setAttribute('aria-pressed', String(full));
+    list.replaceChildren();
+    let last;
+    for (const [version,title,detail] of releases) {
+      if (compare(version,model.version)>0 || (!full && compare(version,from)<=0)) continue;
+      if (last !== version) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Luxi ' + version;
+        list.append(heading);
+        last = version;
+      }
+      const row = document.createElement('article');
+      row.dataset.version = version;
+      const label = document.createElement('strong');
+      label.textContent = title;
+      const text = document.createElement('p');
+      text.textContent = detail;
+      row.append(label,text);
+      list.append(row);
+    }
+    list.scrollTop = 0;
+    list.hidden = false;
+  }
+  range.onchange = () => display(false);
+  byId('release-new').onclick = () => display(false);
+  byId('release-all').onclick = () => display(true);
+  byId('release-close').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    send('receipt-close');
+    scheduleLayout();
+    if (origin?.isConnected) origin.focus({preventScroll:true});
+  };
+  host.addEventListener('message', ({data}) => {
+    if (data.type !== 'receipt') return;
+    model = data;
+    origin = document.activeElement;
+    closeMenus();
+    range.replaceChildren();
+    const versions = [...new Set(releases.map(r=>r[0]))].filter(v=>compare(v,data.version)<0);
+    for (const version of versions) range.add(new Option(version,version));
+    if (versions.includes(data.previous)) range.value = data.previous;
+    byId('release-version').textContent = (data.beta ? 'Luxi Beta ' : 'Luxi ') + data.version;
+    byId('release-heading').textContent = data.success ? 'Update successful' : 'What’s new';
+    byId('release-lead').textContent = data.previous ? 'See what’s changed since ' + data.previous + ' or explore every feature.' :
+      'Choose your previous version to see what’s new, or browse all features.';
+    dialog.querySelector('.receipt-mark').hidden = !data.success;
+    display(false);
+    list.hidden = data.success;
+    byId('release-range').hidden = data.success && !!data.previous;
+    dialog.showModal();
+    byId('release-new').focus();
+    scheduleLayout();
+  });
+})();

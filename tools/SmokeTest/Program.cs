@@ -37,6 +37,8 @@ internal static class Program
                     Reading = [new("First story", "https://first.invalid/")]
                 }));
                 await Test();
+                await TestReceipt("0.0.7", true);
+                await TestReceipt("0.1.0", false);
                 result = 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); }
@@ -78,6 +80,22 @@ internal static class Program
         await Until(() => Task.FromResult(Field<bool>("chromeReady")), "Chrome ready");
         await Expect("document.activeElement.id === 'dial-input' && !search.value && state.tabs.length === 1",
             isPrivate ? "Private Speed Dial focus" : "Initial Speed Dial focus");
+    }
+
+    private static async Task TestReceipt(string from, bool skipped)
+    {
+        File.WriteAllText(Path.Combine(Profile, "beta-version.json"), JsonSerializer.Serialize(new { Installed = from }));
+        Call("ShowUpdateReceipt", false);
+        await Expect("byId('release-dialog').open && byId('release-heading').textContent === 'Update successful'", "Upgrade from " + from);
+        await Js("byId('release-new').click()");
+        await Expect("document.querySelector('#release-range select').value === '" + from + "' && !!document.querySelector('article[data-version=\"0.0.8\"]') === " + (skipped ? "true" : "false") + " && !document.querySelector('article[data-version=\"0.0.7\"]')", "Cumulative release boundary");
+        await Js("byId('release-all').click()");
+        await Expect("!!document.querySelector('article[data-version=\"0.0.1\"]')", "Full feature list");
+        await Js("byId('release-close').click()");
+        await Task.Delay(100);
+        Call("ShowUpdateReceipt", false);
+        await Task.Delay(100);
+        await Expect("!byId('release-dialog').open", "No repeat on same version");
     }
 
     private static async Task Test()
@@ -152,6 +170,7 @@ internal static class Program
         Console.WriteLine("PASS Google default and escaped shortcut");
         await TestArticle();
         await TestTabTools();
+        var regular = window;
         await Open(true);
         await Js("openTool('notes')");
         await Expect("!byId('notes-editor').value && !byId('notes-list').innerText.includes('isolated note')", "Private note isolation");
@@ -159,6 +178,8 @@ internal static class Program
         await Expect("state.privateWindow && state.dial.length === 0 && !search.value", "Private window isolation");
         Shortcut(Key.T);
         await Expect("state.tabs.length === 2 && document.activeElement === search", "Private Ctrl+T");
+        window.Close();
+        window = regular;
     }
 
     private static async Task TestTabTools()

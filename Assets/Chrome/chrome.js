@@ -76,7 +76,7 @@ globalThis.luxiTools = {
 };
 
 function editorOpen() {
-  return !!(globalThis.luxiCapture?.isOpen() || globalThis.luxiAtlas?.isOpen());
+  return !!(byId('release-dialog')?.open || globalThis.luxiCapture?.isOpen() || globalThis.luxiAtlas?.isOpen());
 }
 
 const icon = name => {

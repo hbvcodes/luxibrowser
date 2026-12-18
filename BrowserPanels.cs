@@ -146,7 +146,7 @@ public partial class BrowserWindow
 
     private bool HandleShortcut(Key key, ModifierKeys modifiers)
     {
-        if (CaptureActive) return false;
+        if (CaptureActive || receiptOpen) return false;
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.A)
         {
             ToggleAtlas();
