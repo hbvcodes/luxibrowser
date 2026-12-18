@@ -11,6 +11,33 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
+    private static bool LuxiDialog(Window owner, string message, string title, string? confirm = null)
+    {
+        var content = new StackPanel();
+        var surface = new Border { Child = content, Padding = new Thickness(22) };
+        StyleGlass(surface);
+        var dialog = new Window
+        {
+            Owner = owner, Title = "Luxi · " + title, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false, WindowStyle = WindowStyle.None, AllowsTransparency = true,
+            ResizeMode = ResizeMode.NoResize, Background = Brushes.Transparent, Width = 420,
+            SizeToContent = SizeToContent.Height, Content = surface
+        };
+        content.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 260, Margin = new Thickness(0, 14, 0, 20), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }
+        });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = MakeButton(confirm == null ? "OK" : "Cancel", () => dialog.DialogResult = false);
+        cancel.IsCancel = true;
+        actions.Children.Add(cancel);
+        if (confirm != null) actions.Children.Add(MakeButton(confirm, () => dialog.DialogResult = true));
+        content.Children.Add(actions);
+        return dialog.ShowDialog() == true;
+    }
+
     private Border? featureDrawer;
     private string? drawerTitle;
     private Action? drawerClosed;

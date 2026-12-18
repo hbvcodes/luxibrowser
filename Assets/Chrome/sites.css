@@ -1,0 +1,14 @@
+#notices{position:fixed;z-index:39;right:18px;bottom:18px;width:min(342px,90vw);display:grid;gap:8px;max-height:65vh;overflow:auto}
+#notices article{display:flex;align-items:flex-start;border:1px solid #ffffff32;border-radius:20px;background:linear-gradient(145deg,#202026fa,#08080bfa);color:white}
+#notices button:first-child{padding:16px 0 16px 18px;text-align:left;flex:1;min-width:0;border-radius:20px}
+#notices button:last-child{margin:8px;width:28px;height:28px;border-radius:50%;color:#ccc;font-size:19px}
+#notices button:hover{background:#ffffff0c}
+#notices small,#entry-origin{display:block;font:11px/1.5 "JetBrains Mono",monospace;color:#cccad4;overflow-wrap:anywhere;direction:ltr}
+#notices strong,#notices span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#notices strong{font:600 15px/1.4 "Plus Jakarta Sans",sans-serif;margin-top:7px;-webkit-line-clamp:1}
+#notices span{font:13px/1.5 Inter,sans-serif;color:#cdcdd1;-webkit-line-clamp:2}
+#entry-origin:not(:empty){margin-bottom:13px;max-height:14vh;overflow:auto}
+#entry-modal.site-prompt{justify-content:flex-end;padding-top:min(12vh,100px);background:#05050759}
+.site-prompt #entry-form{max-width:390px;border:1px solid #ffffff38;background:linear-gradient(145deg,#202024fa,#09090bfa);max-height:82vh;overflow:auto}
+.site-prompt #entry-label{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;unicode-bidi:plaintext}
+.site-prompt #entry-submit{background:white;color:#050507}

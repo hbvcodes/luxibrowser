@@ -1,6 +1,8 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.3','Site notifications','Click a notification to return to its tab. Open Site controls to allow, block or reset notifications for an HTTPS site.'],
+    ['0.1.3','Luxi site prompts','Permission requests and website dialogs now show the requesting site in a dark glass card. Right-click menus use Luxi styling.'],
     ['0.1.2','Sign-in popups','Sign-in tabs can now return results to the original page and close automatically. Luxi keeps both tabs awake for up to ten minutes.'],
     ['0.1.1','Your update guide','Review everything added since your last version. Reopen this guide from the browser menu.'],
     ['0.1.0','Tab Atlas','Search tabs visually and move several into a workspace with Ctrl+Shift+A.'],

@@ -117,8 +117,7 @@ public partial class BrowserWindow
             string permissions = ExtensionPermissionSummary(manifest);
             bool accepted = htmlChrome
                 ? PromptInChrome(title, permissions, confirmOnly: true, submitLabel: "Add to Luxi") is not null
-                : MessageBox.Show(this, permissions, title, MessageBoxButton.YesNo, MessageBoxImage.Question,
-                    MessageBoxResult.No) == MessageBoxResult.Yes;
+                : LuxiDialog(this, permissions, title, "Add to Luxi");
             if (!accepted) return null;
             var name = await WithExtensionProfile(async profile =>
             {

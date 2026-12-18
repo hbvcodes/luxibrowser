@@ -1,4 +1,10 @@
-# Luxi Beta 0.1.2
+# Luxi Beta 0.1.3
+
+Website notifications appear inside Luxi while the browser is open. Click to return to the sending tab or dismiss with ×. For a previously blocked HTTPS site, open **Site controls → Notifications → Allow** and reload.
+
+Permission requests, site dialogs, page context menus, snapshot choices and settings confirmations now use Luxi styling. Pages receive a dark colour preference. Google account selectors, Windows authentication, file pickers and other protected system surfaces keep their own interface.
+
+## Included from 0.1.2
 
 Sign-in popups now keep their connection to the original page, including when a site opens a blank popup before redirecting. They can send results back and close automatically. Luxi protects both tabs from automatic unloading for up to ten minutes.
 

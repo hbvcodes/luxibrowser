@@ -31,6 +31,44 @@ let renderedTabs = '';
 let renderedWorkspaces = '';
 let renderedDial = '';
 let promptId = null;
+function renderNotice(message) {
+  const host = byId('notices');
+  const id = 'notice-' + message.id;
+  byId(id)?.remove();
+  if (!message.remove) {
+    const card = document.createElement('article');
+    card.className = 'liquid-glass-strong';
+    card.id = id;
+    const open = document.createElement('button');
+    const close = document.createElement('button');
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    for (const [tag, value] of [['small', message.origin], ['strong', message.title], ['span', message.body]]) {
+      const line = document.createElement(tag);
+      line.textContent = value;
+      open.append(line);
+    }
+    const act = action => {
+      if (!card.isConnected) return;
+      card.remove();
+      scheduleLayout();
+      send(action, message.id);
+    };
+    open.onclick = () => act('notice-click');
+    close.onclick = () => act('notice-dismiss');
+    card.append(open, close);
+    host.prepend(card);
+    if (!message.sticky) {
+      const expire = () => {
+        if (!card.isConnected) return;
+        if (!document.hasFocus() || card.matches(':hover,:focus-within')) setTimeout(expire, 3000);
+        else act('notice-dismiss');
+      };
+      setTimeout(expire, 10000);
+    }
+  }
+  scheduleLayout();
+}
 
 // A dock tool owns the same drawer as the built-in panels. Only one is mounted
 // at a time, so opening another panel can flush edits and release listeners.
@@ -125,6 +163,7 @@ function scheduleLayout() {
       return [r.x, r.y, r.width, r.height];
     };
     const cuts = dropdowns.map(byId).filter(visible).map(rect);
+    if (byId('notices').childElementCount) cuts.unshift(rect(byId('notices')));
     const layout = {
       rect: rect(byId('page-slot')), cuts, extensionAnchor: rect(byId('extension-trigger')),
       covered: editorOpen() || visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700)
@@ -561,9 +600,14 @@ host.addEventListener('message', e => {
     suggestions.replaceChildren();
     closeMenus();
   }
+  if (message.type === 'notice') renderNotice(message);
+  if (message.type === 'cancel-site' && message.id === promptId) finishPrompt(false);
   if (message.type === 'prompt') {
     closeMenus();
     promptId = message.id;
+    byId('entry-origin').textContent = message.origin ? 'Luxi   /   ' + message.origin : '';
+    byId('entry-cancel').textContent = message.cancel || 'Cancel';
+    entryModal.classList.toggle('site-prompt', !!message.origin);
     byId('entry-title').textContent = message.title;
     byId('entry-submit').textContent = message.submitLabel || 'OK';
     byId('entry-label').textContent = message.label;

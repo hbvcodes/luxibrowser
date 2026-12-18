@@ -251,37 +251,22 @@ public partial class BrowserWindow
             if (tab == active && link.Parent.Data.Workspace == workspace) SelectTab(link.Parent);
             CloseTabInternal(tab, false);
         });
-        core.PermissionRequested += (_, e) =>
-        {
-            if (!e.IsUserInitiated) { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; return; }
-            var decision = e.GetDeferral();
-            Dispatcher.BeginInvoke(() =>
-            {
-                try
-                {
-                    if (closing) { e.State = CoreWebView2PermissionState.Deny; return; }
-                    string site = Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) ? uri.IdnHost : e.Uri;
-                    e.State = MessageBox.Show(this, $"Allow {site} to use {e.PermissionKind}?", "Luxi Browser · Site permission",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes
-                        ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
-                    e.SavesInProfile = !isPrivate;
-                }
-                finally { decision.Complete(); }
-            });
-        };
+        ConfigureSiteUi(tab, core);
         core.ContextMenuRequested += (_, e) =>
         {
-            if (!e.ContextMenuTarget.HasLinkUri) return;
-            string href = e.ContextMenuTarget.LinkUri;
-            if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return;
-            var compare = core.Environment.CreateContextMenuItem("Compare in Split View", null, CoreWebView2ContextMenuItemKind.Command);
-            compare.CustomItemSelected += (_, _) => OpenComparison(NewTab(href, false));
-            e.MenuItems.Insert(0, compare);
+            if (e.ContextMenuTarget.HasLinkUri && Uri.TryCreate(e.ContextMenuTarget.LinkUri, UriKind.Absolute, out var uri)
+                && uri.Scheme is "http" or "https")
+            {
+                var compare = core.Environment.CreateContextMenuItem("Compare in Split View", null, CoreWebView2ContextMenuItemKind.Command);
+                compare.CustomItemSelected += (_, _) => OpenComparison(NewTab(uri.AbsoluteUri, false));
+                e.MenuItems.Insert(0, compare);
+            }
+            ShowPageMenu(e);
         };
         core.DownloadStarting += (_, e) =>
         {
             var operation = e.DownloadOperation;
-            var destination = new Microsoft.Win32.SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), Title = "Save download" };
+            var destination = new Microsoft.Win32.SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), Title = "Luxi · Save download" };
             var deferral = e.GetDeferral();
             e.Handled = true;
             tab.Downloads++;
@@ -356,6 +341,7 @@ public partial class BrowserWindow
 
     private void DisposeView(BrowserTab tab)
     {
+        ClearSiteUi(tab);
         popupLinks.Remove(tab);
         foreach (var child in popupLinks.Where(pair => pair.Value.Parent == tab).Select(pair => pair.Key).ToArray())
             popupLinks.Remove(child);
@@ -448,8 +434,7 @@ public partial class BrowserWindow
     {
         if (IsProtected(tab) || HasActivity(tab))
         {
-            if (MessageBox.Show(this, "Unloading will stop this page’s background work, playback, or downloads. Unload it?",
-                "Luxi Browser · Unload tab", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (PromptInChrome("Unload tab?", "This stops background work, playback and downloads.", confirmOnly: true, submitLabel: "Unload") == null) return;
         }
         tab.HeldUnloaded = true;
         var view = tab.View;

@@ -581,11 +581,14 @@ public partial class BrowserWindow
     {
         if (isPrivate) return;
         var rows = library.Snapshots.Select(snapshot => new ActionRow(snapshot.Name, $"{snapshot.Tabs.Count} tabs", () =>
+            ShowActions("Open snapshot", [
+                new("New workspace", snapshot.Name, () => RestoreSnapshot(snapshot, true)),
+                new("Current workspace", workspace, () => RestoreSnapshot(snapshot, false))
+            ]))).ToList();
+        void RestoreSnapshot(Snapshot snapshot, bool separate)
         {
-            var answer = MessageBox.Show(this, "Open this snapshot in a separate workspace?", "Luxi Browser",
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Cancel || snapshot.Tabs.Count == 0) return;
-            if (answer == MessageBoxResult.Yes)
+            if (snapshot.Tabs.Count == 0) return;
+            if (separate)
             {
                 string name = snapshot.Name;
                 int suffix = 2;
@@ -604,7 +607,7 @@ public partial class BrowserWindow
                 first ??= tab;
             }
             if (first is not null) SelectTab(first);
-        })).ToList();
+        }
         rows.Insert(0, new("Save current workspace", workspace, () =>
         {
             var name = Prompt("Save snapshot", "Snapshot name", workspace);
@@ -718,19 +721,38 @@ public partial class BrowserWindow
                 UpdateProtection(matching);
         })).ToList();
         if (tab.View?.CoreWebView2 is { } core)
+        {
+            if (uri.Scheme == "https")
+            {
+                foreach (var choice in new[] { CoreWebView2PermissionState.Allow, CoreWebView2PermissionState.Deny, CoreWebView2PermissionState.Default })
+                {
+                    var label = choice == CoreWebView2PermissionState.Default ? "Ask again" : choice == CoreWebView2PermissionState.Allow ? "Allow" : "Block";
+                    rows.Add(new("Notifications · " + label, SiteOrigin(uri.AbsoluteUri), async () =>
+                    {
+                        try
+                        {
+                            await core.Profile.SetPermissionStateAsync(CoreWebView2PermissionKind.Notifications, SiteOrigin(uri.AbsoluteUri), choice);
+                            status.Text = "Notifications · " + label + " · Reload the page";
+                        }
+                        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+                        { status.Text = "Could not change notification settings."; }
+                    }));
+                }
+            }
             rows.Add(new("Reset site permissions", uri.GetLeftPart(UriPartial.Authority), async () =>
             {
                 try
                 {
                     string origin = uri.GetLeftPart(UriPartial.Authority);
                     foreach (var setting in await core.Profile.GetNonDefaultPermissionSettingsAsync())
-                        if (string.Equals(setting.PermissionOrigin, origin, StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(SiteOrigin(setting.PermissionOrigin), SiteOrigin(origin), StringComparison.OrdinalIgnoreCase))
                             await core.Profile.SetPermissionStateAsync(setting.PermissionKind, origin, CoreWebView2PermissionState.Default);
                     status.Text = "Permissions reset · " + uri.IdnHost;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
                 { status.Text = "Site permissions could not be reset."; }
             }));
+        }
         ShowActions(uri.IdnHost, rows);
     }
 

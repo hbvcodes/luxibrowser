@@ -41,7 +41,7 @@ public partial class BrowserWindow
 
     private bool ConfirmHistoryDeletion(string title, string message) => htmlChrome
         ? PromptInChrome(title, message, confirmOnly: true) is not null
-        : MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        : LuxiDialog(this, message, title, "Delete");
 
     private void ClearSearchHistory() => ClearHistory(searchOnly: true);
 

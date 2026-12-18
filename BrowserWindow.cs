@@ -171,6 +171,7 @@ public partial class BrowserWindow : Window
             e.Cancel = true;
             if (closing) return;
             closing = true;
+            siteAnswer?.TrySetResult(null);
             if (promptFrame is not null) promptFrame.Continue = false;
             scheduler.Stop();
             CloseDrawer();
@@ -443,6 +444,7 @@ public partial class BrowserWindow : Window
     {
         if (!tabs.Contains(tab)) return;
         if (active != tab) CacheTabPreview(active);
+        if (requestingTab != null && requestingTab != tab) CancelSitePrompt(requestingTab);
         CloseExtensionPopup();
         if (tab.Data.Workspace != workspace)
         {
@@ -479,8 +481,7 @@ public partial class BrowserWindow : Window
     private void CloseTabInternal(BrowserTab tab, bool remember)
     {
         if (!tabs.Contains(tab)) return;
-        if (tab.Downloads > 0 && MessageBox.Show(this, "Closing this tab can interrupt its download. Close it?",
-                Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (tab.Downloads > 0 && PromptInChrome("Close tab?", "Closing this tab can interrupt its download.", confirmOnly: true, submitLabel: "Close tab") == null) return;
         int index = tabs.IndexOf(tab);
         if (remember) closedTabs.Push(tab.Data);
         tabs.Remove(tab);

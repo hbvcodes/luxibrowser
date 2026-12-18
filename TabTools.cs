@@ -82,7 +82,7 @@ public partial class BrowserWindow
         const string warning = "Unsaved changes may be lost. Pinned and protected tabs, audio and downloads stay open.";
         bool confirmed = htmlChrome
             ? PromptInChrome(title, warning, confirmOnly: true, submitLabel: "Close") is not null
-            : MessageBox.Show(this, warning, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            : LuxiDialog(this, warning, title, "Close");
         if (!confirmed || closing) return;
 
         // A page may navigate, start a download or open a tab while the confirmation is visible.

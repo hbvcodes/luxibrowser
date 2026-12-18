@@ -164,7 +164,7 @@ public partial class BrowserWindow
                     if (dialog.ShowDialog(window) != true) return;
                     try { File.WriteAllText(dialog.FileName, JsonSerializer.Serialize(preferences, BrowserStore.Json)); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    { MessageBox.Show(window, ex.Message, "Export settings"); }
+                    { LuxiDialog(window, ex.Message, "Export settings"); }
                 }));
                 buttons.Children.Add(MakeButton("Import settings", () =>
                 {
@@ -184,16 +184,16 @@ public partial class BrowserWindow
                             .Where(property => !Equals(property.GetValue(preferences), property.GetValue(imported))).ToArray();
                         if (updated.Length == 0)
                         {
-                            MessageBox.Show(window, "These settings already match.", "Import settings");
+                            LuxiDialog(window, "These settings already match.", "Import settings");
                             return;
                         }
                         string changes = string.Join("\n", updated.Select(property => $"{property.Name}: {property.GetValue(preferences)} → {property.GetValue(imported)}"));
-                        if (MessageBox.Show(window, changes, "Apply these settings?", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                        if (!LuxiDialog(window, changes, "Apply these settings?", "Apply")) return;
                         foreach (var property in updated) property.SetValue(preferences, property.GetValue(imported));
                         ApplyAppearance(); Changed(); Render();
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-                    { MessageBox.Show(window, ex.Message, "Import settings"); }
+                    { LuxiDialog(window, ex.Message, "Import settings"); }
                 }));
                 stack.Children.Add(buttons);
             }

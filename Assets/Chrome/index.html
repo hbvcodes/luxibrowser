@@ -115,6 +115,7 @@
   <link rel="stylesheet" href="notes.css">
   <link rel="stylesheet" href="atlas.css">
   <link rel="stylesheet" href="capture.css">
+  <link rel="stylesheet" href="sites.css">
 </head>
 <body class="liquid-bg text-ink font-sans antialiased selection:bg-white/25 selection:text-ink relative">
 
@@ -562,8 +563,10 @@
     </div>
   </div>
 
+  <section id="notices" aria-label="Site notifications" aria-live="polite"></section>
   <div id="entry-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-start justify-center pt-24 px-4">
     <form id="entry-form" class="liquid-glass-strong rounded-glass w-full max-w-md p-5">
+      <div id="entry-origin"></div>
       <h2 id="entry-title" class="font-display font-semibold text-[18px] text-ink"></h2>
       <label for="entry-input" id="entry-label" class="block text-[13px] mt-3 mb-2 text-ink-muted"></label>
       <input id="entry-input" type="text" autocomplete="off" class="liquid-pill rounded-pill w-full px-3 py-2 text-[13px]">

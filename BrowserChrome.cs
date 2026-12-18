@@ -278,6 +278,8 @@ public partial class BrowserWindow
                 case "run-row": RunChromeRow(value); break;
                 case "close-panel": CloseChromePanel(); break;
                 case "prompt-result": FinishChromePrompt(value); break;
+                case "notice-click": EndNotice(value.GetInt32(), true); break;
+                case "notice-dismiss": EndNotice(value.GetInt32()); break;
                 case "switch-tab": if (FindChromeTab(value) is { } select) SelectTab(select); break;
                 case "close-tab": if (FindChromeTab(value) is { } close) CloseTab(close); break;
                 case "move-tab": MoveChromeTab(value); break;
@@ -403,7 +405,7 @@ public partial class BrowserWindow
 
     private string? PromptInChrome(string title, string label, string initial = "", bool confirmOnly = false, string submitLabel = "OK")
     {
-        if (!chromeReady || closing || promptFrame is not null) return null;
+        if (!chromeReady || closing || promptFrame is not null || siteAnswer != null) return null;
         var frame = new DispatcherFrame();
         promptFrame = frame;
         promptAnswer = null;
@@ -423,6 +425,11 @@ public partial class BrowserWindow
 
     private void FinishChromePrompt(JsonElement value)
     {
+        if (siteAnswer != null && value.GetProperty("id").GetInt32() == promptSequence)
+        {
+            siteAnswer.TrySetResult(value.GetProperty("answer").GetString());
+            return;
+        }
         if (promptFrame is null || !value.TryGetProperty("id", out var id) || !id.TryGetInt32(out int sequence) ||
             sequence != promptSequence || !value.TryGetProperty("answer", out var answer)) return;
         promptAnswer = answer.GetString();

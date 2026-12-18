@@ -117,7 +117,7 @@ public partial class BrowserWindow
             string question = reading ? "Remove from reading list?" : "Remove bookmark?";
             bool remove = htmlChrome
                 ? PromptInChrome(question, link.Title, confirmOnly: true, submitLabel: "Remove") is not null
-                : MessageBox.Show(this, link.Title, question, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+                : LuxiDialog(this, link.Title, question, "Remove");
             if (!closing && remove && links.Remove(link))
             {
                 if (reading) library.ReadingRead.Remove(link.Url);
