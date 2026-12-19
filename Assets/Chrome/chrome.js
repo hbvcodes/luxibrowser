@@ -16,7 +16,6 @@ const reader = byId('reader-view');
 const suggestions = byId('address-suggestions');
 const dropdowns = ['workspace-menu', 'browser-menu', 'tab-context-menu', 'address-suggestions', 'extensions-menu'];
 let state = null;
-let renderedDownloads = '';
 let actions = null;
 let menuGeneration = 0;
 let activeMenu = null;
@@ -114,7 +113,7 @@ globalThis.luxiTools = {
 };
 
 function editorOpen() {
-  return !!(byId('release-dialog')?.open || globalThis.luxiCapture?.isOpen() || globalThis.luxiAtlas?.isOpen());
+  return !!(byId('release-dialog')?.open || globalThis.luxiCapture?.isOpen() || globalThis.luxiAtlas?.isOpen() || globalThis.luxiSwitcher?.isOpen());
 }
 
 const icon = name => {
@@ -193,6 +192,7 @@ function scheduleLayout() {
       return [r.x, r.y, r.width, r.height];
     };
     const cuts = dropdowns.map(byId).filter(visible).map(rect);
+    if (visible(byId('find-bar'))) cuts.unshift(rect(byId('find-bar')));
     if (byId('notices').childElementCount) cuts.unshift(rect(byId('notices')));
     const layout = {
       rect: rect(byId('page-slot')), cuts, extensionAnchor: rect(byId('extension-trigger')),
@@ -233,7 +233,7 @@ function showTabMenu(tab, x, y) {
   menu.style.left = Math.max(8, Math.min(x, innerWidth - 270)) + 'px';
   menu.style.top = Math.max(8, Math.min(y + 8, innerHeight - 180)) + 'px';
   show(menu, true);
-  send('tab-menu', { id: tab.id, generation: ++menuGeneration });
+  if (tab.instanceId) send('tab-menu', { id: tab.instanceId, generation: ++menuGeneration });
   scheduleLayout();
 }
 
@@ -284,7 +284,7 @@ function renderTabs(model) {
   for (const tab of model.tabs) {
     const item = document.createElement('div');
     item.className = (tab.active ? 'liquid-pill-active' : 'liquid-pill') + ' tab-pill group px-2.5 py-1.5 rounded-pill flex items-center gap-2';
-    const select = button(tab.title, () => send('switch-tab', tab.id), 'flex flex-1 items-center gap-2 min-w-0 text-left text-[12px] font-medium');
+    const select = button(tab.title, () => send('switch-tab', tab.instanceId), 'flex flex-1 items-center gap-2 min-w-0 text-left text-[12px] font-medium');
     select.setAttribute('role', 'tab');
     select.setAttribute('aria-selected', String(tab.active));
     select.dataset.tab = tab.id;
@@ -301,26 +301,34 @@ function renderTabs(model) {
       showTabMenu(tab, r.x, r.bottom);
     }, 'rounded-full flex items-center justify-center text-ink-muted hover:bg-white/15');
     options.append(icon('more_horiz'));
-    const close = button('Close ' + tab.title, () => send('close-tab', tab.id), options.className);
+    const close = button('Close ' + tab.title, () => send('close-tab', tab.instanceId), options.className);
     close.append(icon('close'));
-    item.append(select, options, close);
+    item.append(select);
+    if (tab.playing || tab.muted) {
+      const sound = button(tab.muted ? 'Unmute tab' : 'Mute tab', () => send('toggle-mute', tab.instanceId), 'tab-audio');
+      sound.append(icon(tab.muted ? 'volume_off' : 'volume_up'));
+      sound.title = sound.getAttribute('aria-label') + ' · Ctrl+M';
+      item.append(sound);
+    }
+    item.classList.toggle('page-loading', !!tab.loading);
+    item.append(options, close);
     item.addEventListener('mousedown', e => {
       if (e.button === 1) e.preventDefault();
     });
     item.addEventListener('auxclick', e => {
       if (e.button !== 1) return;
       e.preventDefault();
-      send('close-tab', tab.id);
+      send('close-tab', tab.instanceId);
     });
     item.title = tab.group ? tab.group + ' · ' + tab.description : tab.description;
     item.draggable = true;
-    item.addEventListener('dragstart', e => { dragTab = tab.id; e.dataTransfer.setData('text/plain', tab.title); });
+    item.addEventListener('dragstart', e => { dragTab = tab.instanceId; e.dataTransfer.setData('text/plain', tab.title); });
     item.addEventListener('dragend', () => { dragTab = null; });
     item.addEventListener('dragover', e => { if (dragTab !== null) e.preventDefault(); });
     item.addEventListener('drop', e => {
       if (dragTab === null) return;
       e.preventDefault();
-      send('move-tab', { from: dragTab, to: tab.id });
+      send('move-tab', { from: dragTab, to: tab.instanceId });
       dragTab = null;
     });
     item.addEventListener('contextmenu', e => { e.preventDefault(); showTabMenu(tab, e.clientX, e.clientY); });
@@ -503,6 +511,10 @@ function render(model) {
   byId('zoom-val').textContent = model.zoom + '%';
   byId('bookmark-icon').style.fontVariationSettings = model.bookmarked ? '"FILL" 1' : '"FILL" 0';
   document.querySelector('[data-command=back]').disabled = !model.back;
+  const reload = document.querySelector('[data-command=reload]');
+  reload.firstElementChild.textContent = model.loading ? 'close' : 'refresh';
+  reload.title = model.loading ? 'Stop loading' : 'Reload (Ctrl+R)';
+  reload.setAttribute('aria-label', model.loading ? 'Stop loading' : 'Reload');
   document.querySelector('[data-command=forward]').disabled = !model.forward;
   mountedTool?.view?.update?.(model, old);
   globalThis.luxiHome?.update(model, old);
@@ -609,7 +621,7 @@ host.addEventListener('message', e => {
   const message = e.data;
   if (message.type === 'state') render(message.data);
   if (message.type === 'tool') openTool(message.key, message.payload);
-  if (message.type === 'downloads') renderDownloads(message.items);
+  if (message.type === 'downloads') window.luxiTransfers.render(message.items);
   if (message.type === 'toolbar-extensions') {
     renderExtensionShelf(message.items);
     const rows = message.items.map(item => selectRow(item.name, item.enabled ? '' : 'Disabled', () => {
@@ -682,29 +694,6 @@ host.addEventListener('message', e => {
     scheduleLayout();
   }
 });
-
-function renderDownloads(items) {
-  const key = JSON.stringify(items);
-  if (key === renderedDownloads) return;
-  renderedDownloads = key;
-  show(byId('downloads-empty'), items.length === 0);
-  byId('downloads-clear').disabled = !items.some(item => !item.running);
-  const rows = document.createDocumentFragment();
-  for (const item of items) {
-    const row = document.createElement('li');
-    row.className = 'liquid-glass-strong rounded-panel download-item';
-    const label = document.createElement('div');
-    const file = document.createElement('p');
-    file.textContent = item.file;
-    const detail = document.createElement('small');
-    detail.textContent = item.detail + ' · ' + item.date;
-    label.append(file, detail);
-    row.append(label);
-    if (item.running) row.append(button('Cancel', () => send('downloads-cancel', item.id), 'store-button'));
-    rows.append(row);
-  }
-  byId('downloads-list').replaceChildren(rows);
-}
 
 setInterval(() => {
   if (!document.hidden && visible(byId('downloads-view'))) send('downloads-refresh');

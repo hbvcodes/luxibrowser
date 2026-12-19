@@ -1,6 +1,11 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.8','Search every workspace','Press Ctrl+Shift+Space to find a tab by title, address, group or workspace. Use the arrow keys and Enter to switch, or Shift+Delete to close an unpinned tab.'],
+    ['0.1.8','Live find','Ctrl+F highlights matches and counts results as you type. Match case or whole words and move through results with Enter and Shift+Enter.'],
+    ['0.1.8','Download manager','Search and filter transfers, pause or resume supported downloads, and remove individual records. New downloads can be revealed in Explorer.'],
+    ['0.1.8','Reader controls','Choose a typeface and line spacing, focus on a few lines at a time, or jump through an article with the progress slider. Luxi remembers your position in each open tab.'],
+    ['0.1.8','Tab controls','Click a speaker or press Ctrl+M to mute a tab. Stop loads from the toolbar. Ctrl+Shift+L opens Split View or swaps sides. New tabs now stay in F11 fullscreen.'],
     ['0.1.7','Account in a tab','Open luxi://account for your synced logins. After a supported sign-in form is submitted, choose the save prompt to enter the login in Account.'],
     ['0.1.7','Extensions','Manage installed extensions in luxi://extensions. Use Add to Luxi on a Chrome Web Store listing and review permissions before installation.'],
     ['0.1.7','Fullscreen & forms','Focus and Customize stay visible in fullscreen. Form validation follows Luxi’s dark theme.'],

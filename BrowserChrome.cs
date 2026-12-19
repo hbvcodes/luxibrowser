@@ -153,7 +153,7 @@ public partial class BrowserWindow
 
     private void FocusSpeedDial()
     {
-        if (fullscreen) ToggleFullscreen();
+        if (fullscreen && fullscreenFromPage) ToggleFullscreen();
         if (!htmlChrome) { FocusChromeAddress(); return; }
         if (!chromeReady || closing || promptFrame is not null) return;
         if (chromePanel?.Palette == true) CloseChromePanel();
@@ -190,7 +190,7 @@ public partial class BrowserWindow
             active?.Data.Url.Length == 0 ? active : comparison?.Data.Url.Length == 0 ? comparison : null;
         var data = new
         {
-            home = HomeAppearance(), isWebPage = core is not null,
+            home = HomeAppearance(), isWebPage = core is not null, loading = focused?.Loading == true,
             focusDial, dialId = dialTab?.InstanceId, focusedId = focused?.InstanceId,
             openDials = tabs.Where(tab => tab.Data.Url.Length == 0).Select(tab => tab.InstanceId),
             workspace, workspaces = workspaces.Select((name, index) => new { name, index, count = tabs.Count(t => t.Data.Workspace == name) }),
@@ -199,6 +199,7 @@ public partial class BrowserWindow
                 id = index, instanceId = tab.InstanceId, title = tab.Data.Title, url = tab.Data.Url, description = Describe(tab),
                 pinned = tab.Data.Pinned, keep = IsProtected(tab), active = tab == active || tab == comparison,
                 group = tab.Data.Group,
+                loading = tab.Loading, muted = tab.Data.Muted, playing = tab.Playing,
                 tab.Data.Workspace
             }).Where(t => t.Workspace == workspace),
             dial = isPrivate ? dial.Take(0) : dial,
@@ -221,6 +222,7 @@ public partial class BrowserWindow
         };
         SendChrome(new { type = "state", data });
         RefreshAtlas();
+        RefreshSwitcher();
     }
 
     private void SendChromeAppearance()
@@ -254,6 +256,7 @@ public partial class BrowserWindow
             var message = document.RootElement;
             if (message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("action", out var command) ||
                 command.ValueKind != JsonValueKind.String || !message.TryGetProperty("value", out var value)) return;
+            if (HandleSwitcherCommand(command.GetString(), value)) return;
             if (HandleAtlasCommand(command.GetString(), value) || HandleCaptureCommand(command.GetString(), value)) return;
             switch (command.GetString())
             {
@@ -309,6 +312,7 @@ public partial class BrowserWindow
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
                 case "downloads-refresh": SendDownloads(); break;
+                case "downloads-action": if (DownloadsVisible) DownloadAction(value); break;
                 case "downloads-clear": if (DownloadsVisible) ClearDownloadHistory(); break;
                 case "downloads-cancel":
                     if (DownloadsVisible && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out Guid download))
@@ -343,7 +347,15 @@ public partial class BrowserWindow
                 case "recent": ShowRecentlyClosed(); break;
                 case "back": if (CurrentCore() is { CanGoBack: true } backCore) backCore.GoBack(); break;
                 case "forward": if (CurrentCore() is { CanGoForward: true } forwardCore) forwardCore.GoForward(); break;
-                case "reload": CurrentCore()?.Reload(); break;
+                case "reload": ReloadOrStop(); break;
+                case "toggle-mute":
+                    if (value.TryGetGuid(out var mutedId) && tabs.FirstOrDefault(t => t.InstanceId == mutedId) is { } audioTab)
+                        ToggleAudio(audioTab);
+                    break;
+                case "find-query": UpdateFind(value); return;
+                case "find-next": MoveFind(false); return;
+                case "find-prev": MoveFind(true); return;
+                case "find-close": CloseFind(); return;
                 case "home": Navigate(preferences.Homepage); break;
                 case "palette": ShowPalette(); break;
                 case "customize-home": ShowDockTool("customize"); break;
@@ -447,7 +459,8 @@ public partial class BrowserWindow
     }
 
     private BrowserTab? FindChromeTab(JsonElement value)
-        => value.TryGetInt32(out int index) && index >= 0 && index < tabs.Count ? tabs[index] : null;
+        => value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id)
+            ? tabs.FirstOrDefault(t => t.InstanceId == id && t.Data.Workspace == workspace) : null;
 
     private void MoveChromeTab(JsonElement value)
     {

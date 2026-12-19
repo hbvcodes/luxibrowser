@@ -36,6 +36,10 @@ internal static class Program
                     Bookmarks = [new("Alpha", "https://alpha.invalid/"), new("Beta", "https://beta.invalid/")],
                     Reading = [new("First story", "https://first.invalid/")]
                 }));
+                File.WriteAllText(Path.Combine(Profile,"downloads.json"), JsonSerializer.Serialize(new[] {
+                    new { Id=Guid.NewGuid(), File="manual.pdf", Started=DateTimeOffset.Now, State="Completed", Bytes=4096, Total=4096, Destination=Path.Combine(Profile,"missing.pdf") },
+                    new { Id=Guid.NewGuid(), File="partial.zip", Started=DateTimeOffset.Now, State="Interrupted", Bytes=1234, Total=6000, Destination="" }
+                }));
                 await Test();
                 await TestDefaultBrowser();
                 await TestReceipt("0.0.7", true);
@@ -74,9 +78,15 @@ internal static class Program
         await View.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, image);
     }
 
+    private sealed class TestBrowser(bool isPrivate) : BrowserWindow(isPrivate)
+    {
+        protected override string? ChooseDownloadPath(string name) =>
+            name == "luxi-transfer.txt" ? Path.Combine(Profile,name) : null;
+    }
+
     private static async Task Open(bool isPrivate)
     {
-        window = new BrowserWindow(isPrivate) { ShowInTaskbar = false, Left = -12000, Top = -12000 };
+        window = new TestBrowser(isPrivate) { ShowInTaskbar = false, Left = -12000, Top = -12000 };
         window.Show();
         await Until(() => Task.FromResult(Field<bool>("chromeReady")), "Chrome ready");
         if (!isPrivate) await TestAccount();
@@ -207,6 +217,9 @@ internal static class Program
         await Open(false);
         Call("ToggleFullscreen");
         await Expect("state.fullscreen && [...document.querySelectorAll('#home-controls button')].every(b=>b.offsetWidth>0 && b.getBoundingClientRect().bottom<=innerHeight)", "Fullscreen Speed Dial controls");
+        Shortcut(Key.T);
+        await Expect("state.fullscreen && state.tabs.length===2 && document.activeElement===search","New tabs preserve browser fullscreen");
+        Call("CloseTabInternal",Field<BrowserTab>("focused"),false);
         Call("ToggleFullscreen");
         await Until(()=>Task.FromResult(Field<WebView2CompositionControl>("warmPage")?.CoreWebView2 != null),"Extension profile ready");
         var folder=Directory.CreateDirectory(Path.Combine(Profile,"sample")).FullName;
@@ -217,6 +230,21 @@ internal static class Program
         await Expect("byId('installed-list').textContent.includes('Sample extension')", "Installed extension card");
         await sample.RemoveAsync();
         Call("CloseTabInternal", Field<BrowserTab>("focused"), false);
+        Shortcut(Key.J);
+        await Expect("document.querySelectorAll('.transfer-card').length===2","Download history loads");
+        await Capture("transfers");
+        await Js("const transferSearch=document.querySelector('.transfer-search');transferSearch.value='manual';transferSearch.dispatchEvent(new Event('input'))");
+        await Expect("document.querySelectorAll('.transfer-card').length===1","Search download history");
+        await Js("document.querySelector('.transfer-actions button').click()");
+        await Expect("byId('downloads-list').innerText.includes('File moved')","Missing download handled");
+        await Js("document.querySelector('.transfer-actions button').click()");
+        await Expect("!document.querySelector('.transfer-card')","Remove individual download");
+        Call("HandleShortcut",Key.Space,ModifierKeys.Control|ModifierKeys.Shift);
+        await Expect("luxiSwitcher.isOpen() && document.querySelectorAll('#switcher-results [role=option]').length===2","Search across tabs");
+        await Capture("switcher");
+        await Js("const tabQuery=byId('switcher-query');tabQuery.value='Speed Dial';tabQuery.dispatchEvent(new Event('input'));tabQuery.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))");
+        await Expect("!luxiSwitcher.isOpen() && state.speedDial","Tab switcher selects result");
+        Call("CloseTabInternal",Field<List<BrowserTab>>("tabs").Single(t=>t.Data.Url=="luxi://downloads"),false);
         await Js("search.focus()");
         await Expect("byId('silk').width > 300 && byId('dial-time').textContent.includes(':')", "Home artwork and clock");
         await Js("openTool('customize'); document.querySelector('[data-value=orbit]').click()");
@@ -342,6 +370,30 @@ internal static class Program
         await Js("search.value='https://article.invalid/';search.form.requestSubmit()");
         await Expect("state.address === 'https://article.invalid/' && state.tabs.some(t => t.title === 'Test reading')", "Search form opens fixture");
         var opener = Field<BrowserTab>("focused");
+        Shortcut(Key.M);
+        await Expect("!!document.querySelector('[aria-label=\"Unmute tab\"]')","Muted tab indicator");
+        await Js("document.querySelector('.tab-audio').click()");
+        await Until(()=>Task.FromResult(!core.IsMuted),"Unmute via tab");
+        Shortcut(Key.F);
+        await Expect("document.activeElement===byId('find-text')","Live find bar");
+        await Js("byId('find-text').value='skylarks';byId('find-text').dispatchEvent(new Event('input'))");
+        await Expect("byId('find-count').textContent.endsWith('/ 80')","Find all matches");
+        await Js("byId('find-next').click()");
+        await Expect("byId('find-count').textContent==='2 / 80'","Move to next match");
+        await Js("byId('find-close').click()");
+        await Expect("!visible(byId('find-bar'))","Dismiss find bar");
+        await core.ExecuteScriptAsync("(()=>{const a=document.createElement('a');a.download='luxi-transfer.txt';a.href=URL.createObjectURL(new Blob(['Luxi transfer test'],{type:'text/plain'}));a.click()})()");
+        var downloadPath=Path.Combine(Profile,"luxi-transfer.txt");
+        await Until(()=>Task.FromResult(File.Exists(downloadPath) && opener.Downloads==0),"Real WebView download finished");
+        if (File.ReadAllText(downloadPath)!="Luxi transfer test") throw new Exception("Download mismatch");
+        Shortcut(Key.J);
+        await Js("document.querySelector('.transfer-search').value='';document.querySelector('.transfer-search').dispatchEvent(new Event('input'))");
+        await Expect("!!document.querySelector('[aria-label=\"Show in folder · luxi-transfer.txt\"]')","Completed transfer offers Show in folder");
+        await Js("document.querySelector('[aria-label=\"Remove from list · luxi-transfer.txt\"]').click()");
+        await Expect("!byId('downloads-list').innerText.includes('luxi-transfer.txt')","Remove completed transfer");
+        if (!File.Exists(downloadPath)) throw new Exception("History removal deleted a file");
+        Call("CloseTabInternal",Field<BrowserTab>("focused"),false);
+        Call("SelectTab",opener);
         await core.ExecuteScriptAsync("Notification.requestPermission().then(p=>window.permission=p);void 0");
         await Expect("visible(entryModal) && byId('entry-title').textContent.includes('notifications') && byId('entry-origin').textContent.includes('article.invalid')", "Luxi permission card");
         await Js("byId('entry-submit').click()");
@@ -417,6 +469,8 @@ internal static class Program
         await Expect("state.address==='https://article.invalid/'","Return to article before opening reader");
         await Js("document.querySelector('[data-command=reader]').click()");
         await Expect("visible(reader) && byId('reader-meta').innerText.includes('min read')", "Article and reading time");
+        await Js("byId('reading-font').click();byId('reading-guide').click();byId('reading-leading').click()");
+        await Expect("reader.dataset.typeface==='Serif' && reader.classList.contains('reading-focus') && byId('reading-leading').textContent==='Open'","Reader typography and guide");
         await Js("reader.querySelector('button[data-theme=graphite]').click();byId('reader-larger').click();byId('reader-width').click();readerContent.scrollTop=1000");
         await Expect("reader.dataset.theme === 'graphite' && byId('reader-size').textContent === '19 px' && Number(byId('reader-progress').getAttribute('aria-valuenow')) > 0", "Reader controls and scroll progress");
         await Capture("reader");
@@ -483,5 +537,9 @@ internal static class Program
         await Expect("byId('panel-title').textContent === 'Split View'", "Split picker");
         await Js("byId('panel-results').querySelector('button').click()");
         await Expect("document.activeElement === search && state.dialPane === 'right'", "New split pane focuses search");
+        Shortcut(Key.L,true);
+        await Expect("state.dialPane==='left'","Swap split panes");
+        Shortcut(Key.L,true);
+        await Expect("state.dialPane==='right'","Swap split panes back");
     }
 }

@@ -1,0 +1,22 @@
+#tab-switcher{width:min(600px,94vw);max-height:88vh;margin:auto;padding:0;background:linear-gradient(135deg,#222228fa,#09090cfc);border:1px solid #ffffff38;border-radius:25px;box-shadow:0 28px 110px #000b,inset 0 1px #ffffff13;color:#fff;font:13px Inter,system-ui}
+#tab-switcher::backdrop{background:#050507ad;backdrop-filter:blur(16px)}
+#tab-switcher header,#tab-switcher footer{display:flex;align-items:center;gap:13px;padding:16px 22px}
+#tab-switcher header{border-bottom:1px solid #fff2}
+#tab-switcher svg{width:21px;fill:none;stroke:#ddd;stroke-width:1.8;stroke-linecap:round}
+#tab-switcher button{cursor:pointer;background:#ffffff08;border:1px solid #fff2;border-radius:9px;color:#ddd;padding:5px 9px;font:11px "JetBrains Mono",monospace}
+#tab-switcher button:hover,#tab-switcher button:focus-visible{background:white;color:#050507}
+#switcher-query{min-width:0;flex:1;padding:6px 0;color:white;background:none;outline:none;border:0;font:500 16px Inter,system-ui}
+#switcher-count{padding:16px 23px 8px;color:#c0c0c8;text-transform:uppercase;font:11px "JetBrains Mono",monospace;letter-spacing:.08em}
+#switcher-results{max-height:min(52vh,410px);overflow:auto;padding:0 10px}
+#switcher-results [role=option]{display:flex;align-items:center;gap:12px;cursor:pointer;padding:12px;border-radius:15px;border:1px solid transparent}
+#switcher-results [role=option]:hover{background:#ffffff0b}
+#switcher-results [aria-selected=true]{border-color:#fff3;background:#ffffff14}
+#switcher-results [role=option]>div{flex:1;min-width:0}
+#switcher-results strong,#switcher-results small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;unicode-bidi:plaintext}
+#switcher-results strong{font:600 14px "Plus Jakarta Sans",Inter,system-ui}
+#switcher-results small{font:11px "JetBrains Mono",monospace;color:#bebec9;margin-top:4px}
+#switcher-results button{font:18px/1 Inter,system-ui;width:28px;height:28px;padding:0}
+#switcher-results .sw-mark{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:12px;background:#fff1;border:1px solid #fff2;font-weight:600}
+#switcher-results [aria-selected=true] .sw-mark{background:white;color:#050507}
+#switcher-results .sw-label{font-size:11px;color:#c0c0c9}
+#tab-switcher footer{border-top:1px solid #fff2;margin-top:10px;justify-content:space-between;font:11px "JetBrains Mono",monospace;color:#c0c0c8;flex-wrap:wrap}

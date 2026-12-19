@@ -1,4 +1,16 @@
-# Luxi Beta 0.1.7
+# Luxi Beta 0.1.8
+
+- **Ctrl+Shift+Space** searches across workspaces, groups, addresses and titles. Use the arrow keys and Enter to jump to a result.
+- **Ctrl+F** opens live find with match counts, highlighting, whole words and case sensitivity.
+- **Ctrl+J** opens searchable downloads with filters, progress, pause and resume where supported, and individual history removal. New downloads support Show in folder.
+- **Reader view** gains typefaces, line spacing, line focus, a progress slider and estimated time left. Reopen Reader in the same tab to resume.
+- **Ctrl+M** toggles tab audio. Click the speaker to mute a background tab. **Ctrl+Shift+L** opens Split View or swaps the two sides. The command palette can balance the panes.
+
+This update also keeps F11 active when you open a tab, adds a Stop button during page loads and targets tabs by identity so rapid close and reorder commands cannot accidentally target a different tab at the same position.
+
+Use **Check for updates** in Luxi or download **luxibrowsersetup.exe** for Windows x64.
+
+## Included from 0.1.7
 
 Account opens in a normal tab at **luxi://account**. Standard sign-in forms can trigger a save prompt. Luxi fills the website address, then you enter the username and password in Account and save to sync. Luxi does not copy secrets from submitted forms.
 

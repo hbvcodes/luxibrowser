@@ -177,6 +177,14 @@ public partial class BrowserWindow
         core.Settings.IsBuiltInErrorPageEnabled = true;
         core.Settings.AreDevToolsEnabled = false;
         ConfigurePasswords(core);
+        core.IsMuted = tab.Data.Muted;
+        core.IsMutedChanged += (_, _) =>
+        {
+            if (tab.View != view) return;
+            tab.Data.Muted = core.IsMuted;
+            ScheduleChromeState();
+            Changed();
+        };
         bool firstNavigation = true;
         bool restoring = !tab.RecordNextNavigation;
         tab.RecordNextNavigation = false;
@@ -198,6 +206,8 @@ public partial class BrowserWindow
             latestNavigation = e.NavigationId;
             ForgetTabPreview(tab);
             tab.Loading = true;
+            if (findOwner == tab) CloseFind();
+            ScheduleChromeState();
             historyGeneration = searchHistoryGeneration;
             browsingGeneration = browsingHistoryGeneration;
             if (firstNavigation && restoring) restoredNavigation = e.NavigationId;
@@ -228,10 +238,12 @@ public partial class BrowserWindow
         {
             if (tab.View != view) return;
             if (latestNavigation == e.NavigationId) tab.Loading = false;
+            ScheduleChromeState();
             if (tab == focused)
             {
                 SyncAddress();
-                if (!e.IsSuccess) status.Text = "Page load failed · " + e.WebErrorStatus;
+                if (!e.IsSuccess && latestNavigation == e.NavigationId)
+                    status.Text = e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled ? "Loading stopped" : "Page load failed · " + e.WebErrorStatus;
             }
             if (!e.IsSuccess) return;
             if (restoreScroll > 0)
@@ -274,7 +286,7 @@ public partial class BrowserWindow
         core.DownloadStarting += (_, e) =>
         {
             var operation = e.DownloadOperation;
-            var destination = new Microsoft.Win32.SaveFileDialog { FileName = Path.GetFileName(e.ResultFilePath), Title = "Luxi · Save download" };
+            var suggestedName = Path.GetFileName(e.ResultFilePath);
             var deferral = e.GetDeferral();
             e.Handled = true;
             tab.Downloads++;
@@ -282,22 +294,25 @@ public partial class BrowserWindow
             {
                 try
                 {
-                    if (closing || destination.ShowDialog(this) != true)
+                    if (closing || ChooseDownloadPath(suggestedName) is not { } destination)
                     {
                         e.Cancel = true;
                         tab.Downloads--;
                         return;
                     }
-                    e.ResultFilePath = destination.FileName;
-                    string file = Path.GetFileName(destination.FileName);
+                    e.ResultFilePath = destination;
+                    string file = Path.GetFileName(destination);
                     var entry = new DownloadEntry(new DownloadRecord(Guid.NewGuid(), file, DateTimeOffset.Now,
-                        CoreWebView2DownloadState.Interrupted, operation.BytesReceived, operation.TotalBytesToReceive), operation);
+                        CoreWebView2DownloadState.Interrupted, operation.BytesReceived, operation.TotalBytesToReceive, destination), operation);
                     Downloads.Insert(0, entry);
                     SaveDownload(entry.Record);
                     operation.StateChanged += DownloadStateChanged;
                     void DownloadStateChanged(object? sender, object args)
                     {
                         if (operation.State == CoreWebView2DownloadState.InProgress) return;
+                        if (operation.State == CoreWebView2DownloadState.Interrupted &&
+                            operation.InterruptReason == CoreWebView2DownloadInterruptReason.UserPaused && operation.CanResume)
+                        { SendDownloads(); return; }
                         operation.StateChanged -= DownloadStateChanged;
                         entry.Record = entry.Record with
                         {
@@ -330,7 +345,12 @@ public partial class BrowserWindow
                 ToggleFullscreen();
             }
         };
-        core.IsDocumentPlayingAudioChanged += (_, _) => { if (tab == focused) SyncAddress(); };
+        core.IsDocumentPlayingAudioChanged += (_, _) =>
+        {
+            if (tab.View != view) return;
+            tab.Playing = core.IsDocumentPlayingAudio;
+            ScheduleChromeState();
+        };
         core.ProcessFailed += (_, e) =>
         {
             if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited)) return;
@@ -349,6 +369,8 @@ public partial class BrowserWindow
 
     private void DisposeView(BrowserTab tab)
     {
+        if (findOwner == tab) CloseFind();
+        tab.Playing = false;
         if (tab.AccountView is { } account)
         {
             tab.AccountView = null;
@@ -470,6 +492,16 @@ public partial class BrowserWindow
         RefreshTabs();
         _ = EnsureView(tab);
         if (tab.Data.Url.Length == 0) FocusSpeedDial();
+    }
+
+    private void SwapPanes()
+    {
+        if (comparison == null || active == null) return;
+        (active, comparison) = (comparison, active);
+        splitRatio = 1 - splitRatio;
+        UpdateHost();
+        RefreshTabs();
+        Changed();
     }
 
     private void CloseComparison()

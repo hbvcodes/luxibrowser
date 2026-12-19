@@ -147,6 +147,13 @@ public partial class BrowserWindow
     private bool HandleShortcut(Key key, ModifierKeys modifiers)
     {
         if (CaptureActive || receiptOpen) return false;
+        if (key == Key.Space && modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { ToggleSwitcher(); return true; }
+        if (switcherOpen) return false;
+        if (modifiers == ModifierKeys.Shift && key == Key.F3)
+        {
+            if (findOwner == null) FindInPage(); else MoveFind(true);
+            return true;
+        }
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.A)
         {
             ToggleAtlas();
@@ -155,8 +162,10 @@ public partial class BrowserWindow
         if (AtlasOpen) return false;
         if (modifiers == ModifierKeys.None)
         {
-            if (key == Key.F11) ToggleFullscreen();
-            else if (key == Key.F5) CurrentCore()?.Reload();
+            if (key == Key.Escape && findOwner != null) CloseFind();
+            else if (key == Key.F3) { if (findOwner == null) FindInPage(); else MoveFind(false); }
+            else if (key == Key.F11) ToggleFullscreen();
+            else if (key == Key.F5) ReloadPage();
             else if (key == Key.Escape && extensionPopup is not null) CloseExtensionPopup();
             else if (key == Key.Escape && fullscreen) ToggleFullscreen();
             else return false;
@@ -164,14 +173,15 @@ public partial class BrowserWindow
         }
         if (modifiers == ModifierKeys.Alt && key is Key.Left or Key.Right)
         {
-            if (key == Key.Left) CurrentCore()?.GoBack();
-            else CurrentCore()?.GoForward();
+            if (key == Key.Left && CurrentCore() is { CanGoBack: true } prev) prev.GoBack();
+            else if (key == Key.Right && CurrentCore() is { CanGoForward: true } next) next.GoForward();
             return true;
         }
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             switch (key)
             {
+                case Key.L: if (comparison == null) ShowSplitPicker(); else SwapPanes(); break;
                 case Key.P: ShowPalette(); break;
                 case Key.S: CapturePage(); break;
                 case Key.Y: ShowDockTool("notes"); break;
@@ -191,6 +201,8 @@ public partial class BrowserWindow
             case Key.W: if (focused is not null) CloseTab(focused); break;
             case Key.L: FocusChromeAddress(); break;
             case Key.F: FindInPage(); break;
+            case Key.R: ReloadPage(); break;
+            case Key.M: if (focused != null) ToggleAudio(focused); break;
             case Key.D: Bookmark(); break;
             case Key.H: ShowLibrary("History"); break;
             case Key.J: ShowDownloads(); break;
@@ -489,6 +501,7 @@ public partial class BrowserWindow
         {
             new("New tab", "Ctrl+T", () => NewTab()),
             new("Tab Atlas", "Ctrl+Shift+A", ToggleAtlas),
+            new("Search tabs", "Ctrl+Shift+Space", ToggleSwitcher),
             new("Notes", "Ctrl+Shift+Y", () => ShowDockTool("notes")),
             new("Focus timer", "Ambient sounds", () => ShowDockTool("focus")),
             new("Customize Speed Dial", "Scenes, colour and clock", () => ShowDockTool("customize")),
@@ -506,6 +519,11 @@ public partial class BrowserWindow
             new("Workspaces", "", ShowWorkspaces),
             new("Page map", "", ShowPageMap)
         };
+        if (comparison != null)
+        {
+            actions.Add(new("Swap split panes", "Ctrl+Shift+L", SwapPanes));
+            actions.Add(new("Balance split panes", "Equal widths", () => { splitRatio = .5; UpdateHost(); }));
+        }
         if (focused is { } current)
         {
             actions.Add(new("Duplicate tab", "Ctrl+Shift+K", () => DuplicateTab(current)));
@@ -513,6 +531,7 @@ public partial class BrowserWindow
         }
         if (CurrentCore() is not null)
         {
+            actions.Add(new(CurrentCore()!.IsMuted ? "Unmute tab" : "Mute tab", "Ctrl+M", () => { if (focused != null) ToggleAudio(focused); }));
             actions.Add(new("Capture page", "Ctrl+Shift+S", CapturePage));
             actions.Add(new("Copy clean link", "Remove tracking tags", CopyCleanLink));
             actions.Add(new("Copy as Markdown", "Title and URL", CopyMarkdownLink));
@@ -622,21 +641,6 @@ public partial class BrowserWindow
     private static TabRecord Clone(TabRecord record) =>
         JsonSerializer.Deserialize<TabRecord>(JsonSerializer.Serialize(record, BrowserStore.Json), BrowserStore.Json)!;
 
-    private async void FindInPage()
-    {
-        var core = CurrentCore();
-        if (core is null) return;
-        string? query = Prompt("Find in page", "Find text");
-        if (string.IsNullOrEmpty(query)) return;
-        try
-        {
-            var options = core.Environment.CreateFindOptions();
-            options.FindTerm = query;
-            await core.Find.StartAsync(options);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
-        { status.Text = "Find is unavailable for this page."; }
-    }
 
     private void ResetZoom()
     {

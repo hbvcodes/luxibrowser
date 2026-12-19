@@ -116,6 +116,10 @@
   <link rel="stylesheet" href="atlas.css">
   <link rel="stylesheet" href="capture.css">
   <link rel="stylesheet" href="sites.css">
+  <link rel="stylesheet" href="navigation.css">
+  <link rel="stylesheet" href="switcher.css">
+  <link rel="stylesheet" href="reading.css">
+  <link rel="stylesheet" href="transfers.css">
 </head>
 <body class="liquid-bg text-ink font-sans antialiased selection:bg-white/25 selection:text-ink relative">
 
@@ -256,6 +260,7 @@
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-cyan-tint" aria-hidden="true">visibility_off</span>New private window</span>
                 <span class="font-mono text-[11px] text-ink-dim">Ctrl+Shift+N</span>
               </button>
+              <button type="button" data-command="tab-switcher" class="mini-row">Search tabs <span class="mini-detail">Ctrl+Shift+Space</span></button>
               <button type="button" data-command="recent" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">restore_page</span>Recently closed tabs</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
@@ -582,9 +587,22 @@
     </form>
   </div>
 
+  <div id="find-bar" class="hidden" role="search" aria-label="Find in page">
+    <input id="find-text" maxlength="512" placeholder="Find in page" aria-label="Find in page" autocomplete="off">
+    <output id="find-count" aria-live="polite"></output>
+    <button id="find-case" aria-pressed="false" title="Match case" aria-label="Match case">Aa</button>
+    <button id="find-word" aria-pressed="false" title="Whole words" aria-label="Whole words">ab</button>
+    <button id="find-prev" aria-label="Previous match" title="Previous (Shift+Enter)">↑</button>
+    <button id="find-next" aria-label="Next match" title="Next (Enter)">↓</button>
+    <button id="find-close" aria-label="Close find" title="Close (Esc)">×</button>
+  </div>
   <script src="quick-answer.js"></script>
   <script src="silk.js"></script>
   <script src="chrome.js"></script>
+  <script src="navigation.js"></script>
+  <script src="switcher.js"></script>
+  <script src="reading.js"></script>
+  <script src="transfers.js"></script>
   <script src="home.js"></script>
   <script src="release.js"></script>
   <script src="notes.js"></script>

@@ -9,6 +9,11 @@ namespace Luxi;
 public partial class BrowserWindow
 {
     private const string DownloadsUrl = "luxi://downloads";
+    protected virtual string? ChooseDownloadPath(string name)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = name, Title = "Luxi · Save download" };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
     private const string DownloadHistoryFile = "downloads.json";
     private static readonly string DownloadsLockName = "LuxiBrowser.DownloadHistory." +
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(BrowserStore.Root).ToUpperInvariant())));
@@ -19,7 +24,7 @@ public partial class BrowserWindow
     private List<DownloadEntry> Downloads => isPrivate ? privateDownloads : ordinaryDownloads.Value;
     private bool DownloadsVisible => IsDownloadsTab(active) || IsDownloadsTab(comparison);
 
-    private sealed record DownloadRecord(Guid Id, string File, DateTimeOffset Started, CoreWebView2DownloadState State, long Bytes, ulong? Total);
+    private sealed record DownloadRecord(Guid Id, string File, DateTimeOffset Started, CoreWebView2DownloadState State, long Bytes, ulong? Total, string? Destination = null);
     private sealed class DownloadEntry(DownloadRecord record, CoreWebView2DownloadOperation? operation = null)
     {
         internal DownloadRecord Record { get; set; } = record;
@@ -52,9 +57,57 @@ public partial class BrowserWindow
             id = entry.Record.Id,
             file = entry.Record.File,
             date = entry.Record.Started.ToLocalTime().ToString("g"),
-            detail = DescribeDownload(entry),
+            bytes = entry.Operation?.BytesReceived ?? entry.Record.Bytes,
+            total = entry.Operation?.TotalBytesToReceive ?? entry.Record.Total,
+            complete = entry.Operation is null && entry.Record.State == CoreWebView2DownloadState.Completed,
+            paused = entry.Operation is { State: CoreWebView2DownloadState.Interrupted, CanResume: true },
+            reveal = entry.Record.Destination is not null,
             running = entry.Operation is not null
         }) });
+    }
+
+    private void DownloadAction(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("id", out var key)
+            || key.ValueKind != JsonValueKind.String || !key.TryGetGuid(out var id)
+            || !value.TryGetProperty("action", out var action) || action.ValueKind != JsonValueKind.String
+            || Downloads.FirstOrDefault(item => item.Record.Id == id) is not { } entry) return;
+        try
+        {
+            switch (action.GetString())
+            {
+                case "pause" when entry.Operation is { State: CoreWebView2DownloadState.InProgress } activeDownload:
+                    activeDownload.Pause();
+                    break;
+                case "resume" when entry.Operation is { CanResume: true } pausedDownload:
+                    pausedDownload.Resume();
+                    break;
+                case "remove" when entry.Operation is null:
+                    Downloads.Remove(entry);
+                    SaveDownloads(records => records.RemoveAll(record => record.Id == id));
+                    break;
+                case "reveal" when entry.Operation is null && entry.Record.State == CoreWebView2DownloadState.Completed:
+                    var path = entry.Record.Destination;
+                    if (path == null || !Path.IsPathFullyQualified(path) || !File.Exists(path))
+                    {
+                        status.Text = "File moved or removed · " + entry.Record.File;
+                        SendChrome(new { type = "transfer-missing", id });
+                        return;
+                    }
+                    var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+                    { UseShellExecute = false };
+                    start.ArgumentList.Add("/select,");
+                    start.ArgumentList.Add(path);
+                    System.Diagnostics.Process.Start(start)?.Dispose();
+                    break;
+            }
+            SendDownloads();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception
+            or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            status.Text = "Download action unavailable · " + entry.Record.File;
+        }
     }
 
     private static string DescribeDownload(DownloadEntry entry)

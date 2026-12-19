@@ -616,6 +616,7 @@ public partial class BrowserWindow : Window
 
     private void SyncAddress()
     {
+        if (findOwner != null && focused != findOwner) CloseFind();
         updating = true;
         address.Text = focused?.Data.Url ?? "";
         updating = false;

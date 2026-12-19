@@ -15,6 +15,7 @@ public sealed class TabRecord
     public string Workspace { get; set; } = "Main";
     public string Group { get; set; } = "";
     public bool Pinned { get; set; }
+    public bool Muted { get; set; }
     public bool KeepRunning { get; set; }
     public ResourceMode Mode { get; set; }
     public double Zoom { get; set; } = 1;
@@ -36,6 +37,7 @@ public sealed class BrowserTab(TabRecord record)
     public WebView2CompositionControl? AccountView { get; internal set; }
     internal string? LocalDocument { get; set; }
     internal bool Loading { get; set; }
+    internal bool Playing { get; set; }
 }
 
 public sealed record Link(string Title, string Url)

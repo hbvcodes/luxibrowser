@@ -1,0 +1,15 @@
+#find-bar:not(.hidden){display:flex}
+#find-bar{position:fixed;top:94px;right:22px;width:min(440px,92vw);align-items:center;gap:3px;background:linear-gradient(130deg,#222228,#0b0b0e);border:1px solid #ffffff36;border-radius:20px;padding:7px 9px 7px 15px;z-index:35;color:#f7f7f9}
+#frame.fullscreen ~ #find-bar{top:18px}
+#find-text{border:0;outline:0;background:transparent;flex:1;min-width:0;font:13px Inter}
+#find-count{font:11px 'JetBrains Mono';color:#ccc;margin-right:5px}
+#find-bar button,.tab-audio{display:grid;place-items:center;width:29px;height:29px;border-radius:50%;font-size:16px}
+#find-bar #find-case,#find-bar #find-word{font:600 12px Inter}
+#find-word{text-decoration:underline}
+#find-bar button:hover,.tab-audio:hover{background:#ffffff20}
+#find-bar button[aria-pressed=true]{background:white;color:#050507}
+.tab-audio{width:21px;height:21px}
+.tab-audio span{font-size:16px}
+.tab-pill.page-loading [role=tab]>span:first-child{font-size:0;width:13px;height:13px;border:2px solid #ffffff45;border-top-color:white;border-radius:50%;animation:loading-ring .85s linear infinite}
+@keyframes loading-ring{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.tab-pill.page-loading [role=tab]>span:first-child{animation:none}}
