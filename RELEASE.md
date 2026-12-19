@@ -1,4 +1,12 @@
-# Luxi Beta 0.1.6
+# Luxi Beta 0.1.7
+
+Account opens in a normal tab at **luxi://account**. Standard sign-in forms can trigger a save prompt. Luxi fills the website address, then you enter the username and password in Account and save to sync. Luxi does not copy secrets from submitted forms.
+
+**luxi://extensions** lists installed extensions and featured listings. **Add to Luxi** now appears inside supported Chrome Web Store listings. Review the permissions before installing. Extension compatibility still depends on WebView2.
+
+Fullscreen keeps Speed Dial, Focus and Customize visible. Standard required-field messages use Luxi styling. The account service also limits registration bursts and synced writes.
+
+## Included from 0.1.6
 
 **Account** now uses just your email and password. Set it up on first launch or open **Settings → Account**. Add a login to sync it automatically. Luxi suggests the current website and encrypts your entries before upload. Browser autofill and passkeys stay separate.
 

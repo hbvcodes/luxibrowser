@@ -129,8 +129,8 @@ internal static class Program
 
     private static async Task TestAccount()
     {
-        await Until(() => Task.FromResult(Field<WebView2CompositionControl>("accountsView")?.CoreWebView2 != null), "Account offered");
-        var account = Field<WebView2CompositionControl>("accountsView").CoreWebView2;
+        await Until(() => Task.FromResult(Field<BrowserTab>("focused")?.Data.Url == "luxi://account" && Field<BrowserTab>("focused")?.AccountView?.CoreWebView2 != null), "Account tab offered");
+        var account = Field<BrowserTab>("focused").AccountView!.CoreWebView2;
         Task<string> Run(string js) => account.ExecuteScriptAsync(js);
         async Task Check(string js, string label)
         {
@@ -138,6 +138,8 @@ internal static class Program
             catch { Console.WriteLine(await Run("document.getElementById('status')?.textContent")); throw; }
         }
         await Check("!busy && creating && !$('gate').hidden && !$('pin') && $('email').type==='email'", "Simple email signup");
+        await Run("$('submit').click()");
+        await Check("!!document.querySelector('.field-error')","Themed required field");
         if (Environment.GetEnvironmentVariable("LUXI_LIVE_ACCOUNT_TEST") == "1")
         {
             var email=Guid.NewGuid().ToString("N")+"@example.invalid";
@@ -179,7 +181,8 @@ internal static class Program
             await Run("$('logout').click()");
             await Check("!busy && !session && !savedSession","Sign out removes session");
         }
-        Field<Window>("accountWindow").Close();
+        Call("CloseTab", Field<BrowserTab>("focused"));
+        await Expect("state.tabs.length === 1 && state.speedDial", "Account closes like a tab");
         await Js("search.focus()");
     }
 
@@ -202,6 +205,19 @@ internal static class Program
     private static async Task Test()
     {
         await Open(false);
+        Call("ToggleFullscreen");
+        await Expect("state.fullscreen && [...document.querySelectorAll('#home-controls button')].every(b=>b.offsetWidth>0 && b.getBoundingClientRect().bottom<=innerHeight)", "Fullscreen Speed Dial controls");
+        Call("ToggleFullscreen");
+        await Until(()=>Task.FromResult(Field<WebView2CompositionControl>("warmPage")?.CoreWebView2 != null),"Extension profile ready");
+        var folder=Directory.CreateDirectory(Path.Combine(Profile,"sample")).FullName;
+        File.WriteAllText(Path.Combine(folder,"manifest.json"),"""{"name":"Sample extension","version":"1.0","manifest_version":3}""");
+        var sample=await Field<WebView2CompositionControl>("warmPage").CoreWebView2.Profile.AddBrowserExtensionAsync(folder);
+        Call("OpenExtensionStore");
+        await Expect("state.extensionStore && byId('discover-list').children.length===4", "Discover extensions");
+        await Expect("byId('installed-list').textContent.includes('Sample extension')", "Installed extension card");
+        await sample.RemoveAsync();
+        Call("CloseTabInternal", Field<BrowserTab>("focused"), false);
+        await Js("search.focus()");
         await Expect("byId('silk').width > 300 && byId('dial-time').textContent.includes(':')", "Home artwork and clock");
         await Js("openTool('customize'); document.querySelector('[data-value=orbit]').click()");
         await Expect("state.home.scene === 'orbit'", "Orbit scene");
@@ -398,6 +414,7 @@ internal static class Program
         await Until(() => Task.FromResult(!Field<bool>("closing") && Field<BrowserTab>("focused") == opener), "Only popup closes");
         await Until(async () => Field<BrowserTab>("focused") == opener &&
             await core.ExecuteScriptAsync("window.child.closed && window.reply==='ok' && sessionStorage.getItem('flow')==='test'") == "true", "Popup returns sign-in result");
+        await Expect("state.address==='https://article.invalid/'","Return to article before opening reader");
         await Js("document.querySelector('[data-command=reader]').click()");
         await Expect("visible(reader) && byId('reader-meta').innerText.includes('min read')", "Article and reading time");
         await Js("reader.querySelector('button[data-theme=graphite]').click();byId('reader-larger').click();byId('reader-width').click();readerContent.scrollTop=1000");
@@ -418,6 +435,47 @@ internal static class Program
         await Capture("capture");
         await Js("byId('capture-close').click()");
         await Expect("!luxiCapture.isOpen()", "Discard capture");
+        await core.ExecuteScriptAsync("document.body.innerHTML='<form><input required type=email><input type=password required><button>Login</button></form>';document.querySelector('form').requestSubmit()");
+        await Until(async()=>await core.ExecuteScriptAsync("!!document.querySelector('[data-luxi-validation]')")=="true","Themed site validation");
+        await core.ExecuteScriptAsync("document.querySelector('form').onsubmit=e=>e.preventDefault();document.querySelectorAll('input').forEach(i=>i.required=false)");
+        await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", """{"expression":"document.querySelector('form').requestSubmit()","userGesture":true}""");
+        await Expect("byId('notices').textContent.includes('Save a login')", "Login form prompts without reading fields");
+        await Js("byId('notices').querySelector('button:last-child').click()");
+        const string listing = "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh";
+        if (Environment.GetEnvironmentVariable("LUXI_STORE_LIVE") != "1")
+        {
+            core.AddWebResourceRequestedFilter(listing+"*", CoreWebView2WebResourceContext.Document);
+            core.WebResourceRequested += (_,e) =>
+            {
+                if(e.Request.Uri.StartsWith(listing))
+                    e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("<button>Add to Edge</button>")),200,"OK","Content-Type: text/html");
+            };
+        }
+        core.Navigate(listing);
+        if (Environment.GetEnvironmentVariable("LUXI_STORE_LIVE")=="1")
+        {
+            await Task.Delay(3500);
+            if (await core.ExecuteScriptAsync("location.origin==='https://consent.google.com'")== "true")
+            {
+                await core.ExecuteScriptAsync("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Reject all')?.click()");
+                await Task.Delay(4000);
+            }
+        }
+        await Until(async()=>await core.ExecuteScriptAsync("document.querySelector('[data-luxi-install]')?.textContent==='Add to Luxi'")=="true","In-page Chrome Web Store button");
+        Console.WriteLine("Listing placement "+await core.ExecuteScriptAsync("getComputedStyle(document.querySelector('[data-luxi-install]')).position"));
+        if (Environment.GetEnvironmentVariable("LUXI_STORE_LIVE")=="1")
+        {
+            var center=JsonSerializer.Deserialize<double[]>(await core.ExecuteScriptAsync("(()=>{const b=document.querySelector('[data-luxi-install]');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"))!;
+            await Task.Delay(700);
+            foreach (var type in new[]{"mousePressed","mouseReleased"})
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",JsonSerializer.Serialize(new{type,x=center[0],y=center[1],button="left",clickCount=1}));
+            try
+            {
+                await Expect("visible(entryModal) && byId('entry-title').textContent.includes('Dark Reader')","Store click opens permission review");
+                await Js("byId('entry-cancel').click()");
+            }
+            catch { Console.WriteLine("Listing result "+Field<string>("storeImportStatus")); throw; }
+        }
         Field<BrowserTab>("focused").View!.Focus();
         Shortcut(Key.T);
         await Expect("document.activeElement === search && !search.value && !visible(reader)", "Return from webpage to a clean search box");

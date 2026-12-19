@@ -81,6 +81,7 @@ public partial class BrowserWindow
 
     private async Task EnsureView(BrowserTab tab)
     {
+        if (tab.Data.Url == AccountUrl) { await EnsureAccount(tab); return; }
         if (closing || InternalPageTitle(tab.Data.Url) is not null || tab.HeldUnloaded || tab.Failed) return;
         if (tab.View is not null)
         {
@@ -171,7 +172,7 @@ public partial class BrowserWindow
     private void ConfigureView(BrowserTab tab, WebView2CompositionControl view)
     {
         var core = view.CoreWebView2;
-        core.Settings.IsWebMessageEnabled = false;
+        ConfigurePageIntegration(tab, core);
         core.Settings.AreHostObjectsAllowed = false;
         core.Settings.IsBuiltInErrorPageEnabled = true;
         core.Settings.AreDevToolsEnabled = false;
@@ -348,6 +349,12 @@ public partial class BrowserWindow
 
     private void DisposeView(BrowserTab tab)
     {
+        if (tab.AccountView is { } account)
+        {
+            tab.AccountView = null;
+            viewport.Children.Remove(account);
+            account.Dispose();
+        }
         ClearSiteUi(tab);
         popupLinks.Remove(tab);
         foreach (var child in popupLinks.Where(pair => pair.Value.Parent == tab).Select(pair => pair.Key).ToArray())

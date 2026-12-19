@@ -171,7 +171,6 @@ public partial class BrowserWindow : Window
             if (canClose) return;
             e.Cancel = true;
             if (closing) return;
-            accountWindow?.Close();
             if (TryCloseToTray()) return;
             closing = true;
             RemoveTray();
@@ -496,7 +495,7 @@ public partial class BrowserWindow : Window
         if (!tabs.Contains(tab)) return;
         if (tab.Downloads > 0 && PromptInChrome("Close tab?", "Closing this tab can interrupt its download.", confirmOnly: true, submitLabel: "Close tab") == null) return;
         int index = tabs.IndexOf(tab);
-        if (remember) closedTabs.Push(tab.Data);
+        if (remember && tab.Data.Url != AccountUrl) closedTabs.Push(tab.Data);
         tabs.Remove(tab);
         ForgetTabPreview(tab);
         DisposeView(tab);
@@ -556,6 +555,12 @@ public partial class BrowserWindow : Window
     private void Mount(BrowserTab? tab, int column)
     {
         if (tab is null) return;
+        if (tab.AccountView is { } account)
+        {
+            Grid.SetColumn(account, column);
+            account.Visibility = Visibility.Visible;
+            return;
+        }
         if (htmlChrome && InternalPageTitle(tab.Data.Url) is not null) return;
         if (htmlChrome && comparison is null && (tab.View is null || tab.State == ViewState.Restoring)) return;
         FrameworkElement pane;
@@ -642,6 +647,7 @@ public partial class BrowserWindow : Window
         if (input.Length == 0) return "";
         if (input.Equals("luxi://speed-dial", StringComparison.OrdinalIgnoreCase) ||
             input.Equals("luxi://speed-dial/", StringComparison.OrdinalIgnoreCase)) return "";
+        if (!isPrivate && input.TrimEnd('/').Equals(AccountUrl, StringComparison.OrdinalIgnoreCase)) return AccountUrl;
         if (input.Equals(ExtensionStoreUrl, StringComparison.OrdinalIgnoreCase) ||
             input.Equals(ExtensionStoreUrl + "/", StringComparison.OrdinalIgnoreCase)) return ExtensionStoreUrl;
         if (input.Equals(DownloadsUrl, StringComparison.OrdinalIgnoreCase) ||
@@ -660,6 +666,7 @@ public partial class BrowserWindow : Window
 
     private void NavigateTab(BrowserTab tab, string url)
     {
+        if (tab.AccountView != null) DisposeView(tab);
         tab.Data.Url = url;
         tab.Data.Scroll = 0;
         tab.HeldUnloaded = tab.Failed = false;
@@ -668,6 +675,7 @@ public partial class BrowserWindow : Window
             ForgetTabPreview(tab);
             tab.Data.Title = title;
             DisposeView(tab);
+            if (url == AccountUrl) _ = EnsureAccount(tab);
         }
         else if (tab.View?.CoreWebView2 is { } core)
         {

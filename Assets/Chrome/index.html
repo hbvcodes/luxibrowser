@@ -212,7 +212,6 @@
 
         <!-- Right Quick Action Pills: Command Palette, Split View, Bookmark, Browser Menu -->
         <div id="page-actions" class="flex items-center gap-1.5 shrink-0">
-          <button type="button" id="store-current" data-command="store-current" class="hidden store-button store-primary" aria-label="Add to Luxi">Add to Luxi</button>
           <button type="button" data-command="palette" title="Command palette (Ctrl+Shift+P)" class="liquid-pill px-2.5 py-1.5 rounded-pill flex items-center gap-1.5 text-[12px] text-ink-muted hover:text-ink">
             <span class="material-symbols-outlined text-[16px] text-lavender" aria-hidden="true">manage_search</span>
             <span class="hidden md:inline font-mono text-[11px]">Ctrl+Shift+P</span>
@@ -476,6 +475,11 @@
               <button type="button" id="store-manage" class="store-button" data-command="store-manage">Manage extensions</button>
             </div>
             <p id="store-import-status" class="mini-note" role="status" aria-live="polite"></p>
+            <section class="shelf" id="installed-shelf">
+              <h2>Installed <span id="installed-count"></span></h2>
+              <div class="extension-grid" id="installed-list"></div>
+            </section>
+            <section class="shelf"><h2>Discover</h2><div class="extension-grid" id="discover-list"></div></section>
           </div>
         </section>
 

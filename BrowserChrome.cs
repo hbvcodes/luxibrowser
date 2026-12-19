@@ -208,8 +208,6 @@ public partial class BrowserWindow
             extensionStore = IsStoreVisible,
             storePane = comparison is null ? "" : IsStoreTab(active) ? "left" : "right",
             storeImportStatus, storeImportBusy,
-            storeListing = !isPrivate && CurrentStoreListing is not null,
-            storeListingInstalled = CurrentStoreListing is { } id && library.ExtensionFolders.ContainsKey(id),
             downloadsPage = DownloadsVisible,
             downloadsPane = comparison is null ? "" : IsDownloadsTab(active) ? "left" : "right",
             splitRatio,
@@ -279,7 +277,10 @@ public partial class BrowserWindow
                 case "run-row": RunChromeRow(value); break;
                 case "close-panel": CloseChromePanel(); break;
                 case "prompt-result": FinishChromePrompt(value); break;
-                case "notice-click": EndNotice(value.GetInt32(), true); break;
+                case "notice-click":
+                    if (value.GetInt32() == -1) AcceptLoginOffer();
+                    else EndNotice(value.GetInt32(), true);
+                    break;
                 case "notice-dismiss": EndNotice(value.GetInt32()); break;
                 case "switch-tab": if (FindChromeTab(value) is { } select) SelectTab(select); break;
                 case "close-tab": if (FindChromeTab(value) is { } close) CloseTab(close); break;
@@ -297,9 +298,16 @@ public partial class BrowserWindow
                     if (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: 32 } extensionId)
                         OpenToolbarExtension(extensionId);
                     break;
+                case "store-details":
+                    if (!isPrivate && IsStoreVisible && value.GetString() is { Length: 32 } itemId && ChromeStorePackage.ParseListing(itemId) == itemId)
+                        OpenStoreExtensionDetails(itemId);
+                    break;
+                case "store-discover":
+                    if (IsStoreVisible && value.GetString() is { Length: 32 } featured && ChromeStorePackage.ParseListing(featured) == featured)
+                        NewTab("https://chromewebstore.google.com/detail/" + featured);
+                    break;
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
-                case "store-current": UseCurrentStoreListing(); break;
                 case "downloads-refresh": SendDownloads(); break;
                 case "downloads-clear": if (DownloadsVisible) ClearDownloadHistory(); break;
                 case "downloads-cancel":
@@ -603,7 +611,7 @@ public partial class BrowserWindow
     private void ApplyChromeLayout()
     {
         if (!htmlChrome) return;
-        bool visible = (comparison is not null || active is { Data.Url.Length: > 0, View: not null, State: not ViewState.Restoring }) &&
+        bool visible = (comparison is not null || active?.AccountView != null || active is { Data.Url.Length: > 0, View: not null, State: not ViewState.Restoring }) &&
             !chromeCovered && chromeBounds.Width > 0 && chromeBounds.Height > 0;
         viewport.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
         if (!visible) return;

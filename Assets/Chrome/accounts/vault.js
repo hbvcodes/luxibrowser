@@ -5,6 +5,7 @@ const pending = new Map();
 let seq = 0;
 if (native) native.addEventListener('message', ({data}) => {
   const job = pending.get(data.id);
+  if (data.type==='login') { offerLogin(); return; }
   pending.delete(data.id);
   if (job) data.failed ? job.reject(new Error()) : job.resolve(data.value);
 });
@@ -83,6 +84,21 @@ async function request(path, method='GET', body, authenticated=true) {
   return raw?JSON.parse(raw):null;
 }
 
+document.addEventListener('invalid',event=>{
+  event.preventDefault();
+  const field=event.target;
+  if (field.form?.querySelector(':invalid')!==field) return;
+  const error=field.validity.valueMissing?'Please fill in this field.':
+    field.validity.typeMismatch?'Enter a valid email address.':
+    field.validity.tooShort?'Use at least '+field.minLength+' characters.':'Check this field.';
+  document.querySelectorAll('.field-error').forEach(el=>el.remove());
+  const hint=text('span',error);
+  hint.className='field-error';
+  hint.role='alert';
+  field.after(hint);
+  field.focus();
+  field.oninput=()=>hint.remove();
+},true);
 function setMode(create) {
   creating=create;
   $('heading').textContent=create?'Create your account':'Welcome back';
@@ -140,6 +156,7 @@ async function enter() {
   $('windowsActions').hidden=!native;
   tab('vault');
   status('Signed in · Passwords synced');
+  await offerLogin();
 }
 $('login').onsubmit=e=>{
   e.preventDefault();
@@ -207,6 +224,7 @@ window.addEventListener('focus',refreshOnReturn);
 window.addEventListener('blur',()=>{ if(session) render(); });
 setInterval(refreshOnReturn,60000);
 function tab(name) {
+  document.querySelectorAll('.field-error').forEach(el=>el.remove());
   $('editor').reset();
   $('editor').hidden=true;
 
@@ -244,6 +262,11 @@ function render() {
   if (!host.children.length) host.append(text('p',q?'No matching logins.':'No logins yet. Add your first one above.'));
 }
 $('filter').oninput=render;
+async function offerLogin(){
+  if (!native || !session || $('home').hidden || !$('editor').hidden) return;
+  const origin=await device('login');
+  if (origin) { tab('vault'); edit(); $('site').value=origin; $('username').focus(); }
+}
 function edit(item) {
   render();
   $('editor').reset();

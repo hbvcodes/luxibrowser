@@ -85,7 +85,7 @@ public partial class BrowserWindow
     private Task<ManagedExtension[]> ReadManagedExtensions() => WithExtensionProfile(async profile =>
         {
             var installed = await profile.GetBrowserExtensionsAsync();
-            return installed.Where(extension => library.ExtensionFolders.ContainsKey(extension.Id))
+            return installed
                 .OrderBy(extension => extension.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Select(extension => new ManagedExtension(extension.Id, extension.Name, extension.IsEnabled)).ToArray();
         });
@@ -95,6 +95,8 @@ public partial class BrowserWindow
         var extensions = await ReadManagedExtensions();
         if (closing) return;
         ScheduleChromeState();
+        if (IsStoreVisible) SendToolbarExtensions();
+        foreach (var tab in tabs) RefreshListing(tab.View?.CoreWebView2);
         var rows = ExtensionImportRows();
         rows.AddRange(extensions.Select(extension => new ActionRow(extension.Name, extension.Enabled ? "Enabled" : "Disabled",
                 () => ShowExtensionDetails(extension.Id, extension.Name, extension.Enabled))));
@@ -121,9 +123,13 @@ public partial class BrowserWindow
 
     private void OpenToolbarExtension(string id) => RunExtensionAction(async () =>
     {
-        if (!library.ExtensionFolders.TryGetValue(id, out var folder)) return;
         var extension = (await ReadManagedExtensions()).FirstOrDefault(item => item.Id == id);
         if (extension is null || closing) return;
+        if (!library.ExtensionFolders.TryGetValue(id, out var folder))
+        {
+            ShowExtensionDetails(id, extension.Name, extension.Enabled);
+            return;
+        }
         var manifest = ReadExtensionManifest(folder);
         if (extension.Enabled && (manifest.PopupPage ?? manifest.SidebarPage ?? manifest.OptionsPage) is { } path)
             await OpenExtensionControls(id, extension.Name, path, sizeToContent: path == manifest.PopupPage);

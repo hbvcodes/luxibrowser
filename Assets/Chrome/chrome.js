@@ -125,6 +125,36 @@ const icon = name => {
   return element;
 };
 
+const featuredExtensions = [
+  ['omghfjlpggmjjaagoclmmobgdodcjboh','Browsec VPN','VPN and location switching','public'],
+  ['eimadpbcbfnmbkopoojfekhnkhdbieeh','Dark Reader','Dark themes for websites','dark_mode'],
+  ['nngceckbapebfimnlniiiahkandclblb','Bitwarden','Password manager','lock'],
+  ['ddkjiahejlhfcafbddmgiahcphecmpfh','uBlock Origin Lite','Content filtering','shield']
+];
+function renderExtensionShelf(items) {
+  const ids=new Set(items.map(item=>item.id));
+  const installed=byId('installed-list'), discover=byId('discover-list');
+  const card=(id,name,detail,icon,installed)=>{
+    const el=button(name,()=>send(installed?'store-details':'store-discover',id),'extension-card');
+    const mark=document.createElement('span'), title=document.createElement('strong');
+    mark.className='material-symbols-outlined';
+    mark.textContent=icon;
+    title.textContent=name;
+    const description=document.createElement('small');
+    description.textContent=detail;
+    const action=document.createElement('span');
+    action.textContent=installed?'Manage':'View ↗';
+    el.append(mark,title,description,action);
+    return el;
+  };
+  byId('installed-count').textContent=items.length;
+  installed.replaceChildren(...items.map(item=>card(item.id,item.name,item.enabled?'Enabled':'Disabled',
+    featuredExtensions.find(entry=>entry[0]===item.id)?.[3]||'extension',true)));
+  if (!items.length) installed.textContent=state?.privateWindow?'Extensions are off in private browsing.':'No extensions installed yet.';
+  discover.replaceChildren(...featuredExtensions.filter(([id])=>!ids.has(id)).map(entry=>card(...entry,false)));
+  show(discover.parentElement,!!discover.children.length);
+}
+
 function button(label, run, style = 'mini-row') {
   const element = document.createElement('button');
   element.type = 'button';
@@ -440,29 +470,25 @@ function render(model) {
   const dialLinks = JSON.stringify(model.dial);
   if (dialLinks !== renderedDial) { renderedDial = dialLinks; renderDial(model); }
   const dial = byId('view-speed-dial');
-  show(dial, model.speedDial && !model.fullscreen && !visible(reader));
+  show(dial, model.speedDial && !visible(reader));
   if (model.dialPane) dial.dataset.split = model.dialPane;
   else delete dial.dataset.split;
   const width = model.dialPane === 'right' ? 1 - model.splitRatio : model.splitRatio;
   dial.style.setProperty('--pane-width', 'calc(' + width * 100 + '% - 3px)');
   const store = byId('extensions-store');
-  show(store, model.extensionStore && !model.fullscreen && !visible(reader));
+  show(store, model.extensionStore && !visible(reader));
   if (model.storePane) store.dataset.split = model.storePane;
   else delete store.dataset.split;
   const storeWidth = model.storePane === 'right' ? 1 - model.splitRatio : model.splitRatio;
   store.style.setProperty('--pane-width', 'calc(' + storeWidth * 100 + '% - 3px)');
+  if (model.extensionStore && (!old?.extensionStore || (old.storeImportBusy && !model.storeImportBusy))) send('toolbar-extensions');
   show(byId('store-manage'), !model.privateWindow);
-  const listing = byId('store-current');
   show(byId('extension-toolbar'), !model.privateWindow);
-  show(listing, model.storeListing);
-  listing.disabled = model.storeImportBusy;
-  listing.textContent = listing.disabled ? 'Checking…' : model.storeListingInstalled ? 'Manage extension' : 'Add to Luxi';
-  listing.setAttribute('aria-label', listing.textContent);
   show(byId('store-import'), !model.privateWindow);
   byId('store-import').disabled = model.storeImportBusy;
   byId('store-import-status').textContent = model.storeImportStatus;
   const downloads = byId('downloads-view');
-  show(downloads, model.downloadsPage && !model.fullscreen && !visible(reader));
+  show(downloads, model.downloadsPage && !visible(reader));
   if (model.downloadsPane) downloads.dataset.split = model.downloadsPane;
   else delete downloads.dataset.split;
   const downloadWidth = model.downloadsPane === 'right' ? 1 - model.splitRatio : model.splitRatio;
@@ -585,6 +611,7 @@ host.addEventListener('message', e => {
   if (message.type === 'tool') openTool(message.key, message.payload);
   if (message.type === 'downloads') renderDownloads(message.items);
   if (message.type === 'toolbar-extensions') {
+    renderExtensionShelf(message.items);
     const rows = message.items.map(item => selectRow(item.name, item.enabled ? '' : 'Disabled', () => {
       closeMenus();
       send('toolbar-extension-open', item.id);
@@ -802,9 +829,9 @@ function closeReader(restoreFocus = true) {
   show(reader, false);
   byId('reader-title').textContent = '';
   byId('reader-copy').textContent = '';
-  if (state) show(byId('view-speed-dial'), state.speedDial && !state.fullscreen);
-  if (state) show(byId('extensions-store'), state.extensionStore && !state.fullscreen);
-  if (state) show(byId('downloads-view'), state.downloadsPage && !state.fullscreen);
+  if (state) show(byId('view-speed-dial'), state.speedDial);
+  if (state) show(byId('extensions-store'), state.extensionStore);
+  if (state) show(byId('downloads-view'), state.downloadsPage);
   if (restoreFocus) document.querySelector('[data-menu="browser-menu"]').focus({ preventScroll: true });
   scheduleLayout();
 }

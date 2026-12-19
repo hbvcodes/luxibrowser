@@ -12,3 +12,17 @@
 .site-prompt #entry-form{max-width:390px;border:1px solid #ffffff38;background:linear-gradient(145deg,#202024fa,#09090bfa);max-height:82vh;overflow:auto}
 .site-prompt #entry-label{white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;unicode-bidi:plaintext}
 .site-prompt #entry-submit{background:white;color:#050507}
+#extensions-store .store-content{max-width:920px;margin:clamp(8px,4vh,42px) auto}
+.shelf{margin:30px 0;color:white}
+.shelf h2{font:600 18px "Plus Jakarta Sans";letter-spacing:-.5px;margin-bottom:14px}
+#installed-count{font:12px "JetBrains Mono";color:#aaa;margin-left:6px}
+.extension-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:12px;color:#bdbdc5;font:13px Inter}
+.extension-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px 14px;background:linear-gradient(135deg,#ffffff12,#ffffff04);border:1px solid #ffffff26;border-radius:21px;padding:20px;text-align:left;transition:background .2s,border-color .2s}
+.extension-card:hover{background:#ffffff13;border-color:#ffffff59}
+.extension-card strong{font:600 15px "Plus Jakarta Sans";color:#fff;overflow-wrap:anywhere}
+.extension-card small{font:12px Inter;grid-column:2}
+.extension-card span:first-child{grid-row:1/3;padding:12px;border-radius:16px;color:white;background:#ffffff10;border:1px solid #ffffff22}
+.extension-card span:last-child{grid-area:1/3/3/4;font-size:11px;border-radius:24px;padding:7px 11px;background:white;color:#050507}
+#frame.fullscreen #home-controls{inset:auto 28px 28px;z-index:3}
+#frame.fullscreen #dial-scroll{bottom:80px}
+#frame.fullscreen{box-sizing:border-box;width:100%;height:100dvh}

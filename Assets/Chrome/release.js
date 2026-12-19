@@ -1,6 +1,9 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.7','Account in a tab','Open luxi://account for your synced logins. After a supported sign-in form is submitted, choose the save prompt to enter the login in Account.'],
+    ['0.1.7','Extensions','Manage installed extensions in luxi://extensions. Use Add to Luxi on a Chrome Web Store listing and review permissions before installation.'],
+    ['0.1.7','Fullscreen & forms','Focus and Customize stay visible in fullscreen. Form validation follows Luxi’s dark theme.'],
     ['0.1.6','Account','Use your email and password to sign in. Logins added in Account sync automatically with end-to-end encryption. Browser autofill stays separate.'],
     ['0.1.6','Across devices','Sign in to LuxiAccount.html on Mac to see your saved logins. History and bookmarks are shared only when you choose Save to account. Older encrypted data stays separate.'],
     ['0.1.5','Default browser','Open Settings → Set Luxi as default browser, then confirm in Windows. Web links and HTML files open in your running Luxi window.'],

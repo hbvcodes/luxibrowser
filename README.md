@@ -1,18 +1,18 @@
 # Luxi Browser
 
-Luxi Beta 0.1.6 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.7 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 After an upgrade, see changes since your previous version or read the full feature list. Reopen **Browser menu → What’s new** to compare versions offline.
 
 ## Accounts and default browser
 
-Open **Settings → Account** to register with an email address and a unique password of at least 12 characters. Email is a sign-in ID only. There is no email verification or recovery. Windows can optionally remember a session using current-user DPAPI. Sign out before leaving a shared computer.
+Open **luxi://account** or **Settings → Account** to register with an email address and a unique password of at least 12 characters. Email is a sign-in ID only. There is no email verification or recovery. Windows can optionally remember a session using current-user DPAPI. Sign out before leaving a shared computer.
 
 Use **Add login** to save an entry. New entries, edits and deletions sync automatically to the account. The current website is suggested. WebView2 autofill and OS passkeys are separate. Use **History & bookmarks** to share a snapshot explicitly. The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion for modern browsers on Mac and other platforms. Sign in with the same credentials. The legacy 0.1.5 store remains separate and is not migrated.
 
 The client normalizes the email and maps it to a pseudonymous login ID. Separate PBKDF2-SHA256 derivations (650,000 iterations each) produce a login credential and an account-bound encryption key. Only the login credential is submitted for authentication. Password entries and shared browsing data are sealed locally using AES-256-GCM with a fresh IV and account-bound additional data. The account limit is 4 MiB. A weak password, compromised client or malicious software update could expose data. This beta has not been independently audited.
 
-To self-host, apply the migration under `supabase/migrations`, deploy `luxi-register` with its own publishable-key check and gateway JWT verification off, and update the public URL and publishable key in `Assets/Chrome/accounts/config.js` and the CSP in its sibling HTML. Server keys belong only in the function environment. Run `tools/Build-Companion.ps1` to generate the standalone companion.
+To self-host, apply the migrations under `supabase/migrations`, deploy `luxi-register` with its own publishable-key check and gateway JWT verification off, and update the public URL and publishable key in `Assets/Chrome/accounts/config.js` and the CSP in its sibling HTML. Server keys belong only in the function environment. Run `tools/Build-Companion.ps1` to generate the standalone companion.
 
 Use **Settings → Set Luxi as default browser** to choose Luxi in Windows Default apps. The installer registers HTTP, HTTPS, HTM and HTML for the current user. The in-app updater also registers these handlers on the next installed launch. Windows requires the user to confirm default associations.
 

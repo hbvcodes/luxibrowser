@@ -20,6 +20,7 @@ public partial class BrowserWindow
     private static string? InternalPageTitle(string url) => url switch
     {
         "" => "Speed Dial",
+        AccountUrl => "Account",
         ExtensionStoreUrl => "Extensions Store",
         DownloadsUrl => "Downloads",
         _ => null
@@ -40,7 +41,7 @@ public partial class BrowserWindow
     private void UseCurrentStoreListing()
     {
         if (isPrivate || CurrentStoreListing is not { } id) return;
-        if (library.ExtensionFolders.ContainsKey(id)) OpenStoreExtensionDetails(id);
+        if (installedListings.Contains(id)) OpenStoreExtensionDetails(id);
         else StartStoreImport(id);
     }
 
@@ -85,6 +86,7 @@ public partial class BrowserWindow
         finally
         {
             managingExtensions = storeImportBusy = false;
+            if (!closing) foreach (var tab in tabs) RefreshListing(tab.View?.CoreWebView2);
             if (!closing) ScheduleChromeState();
         }
     }
@@ -92,6 +94,7 @@ public partial class BrowserWindow
     private void ShowStoreImportResult(string message)
     {
         storeImportStatus = message;
+        RefreshListing(CurrentCore());
         if (!IsStoreVisible) status.Text = message;
         ScheduleChromeState();
     }

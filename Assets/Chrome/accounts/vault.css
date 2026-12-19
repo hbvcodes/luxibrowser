@@ -36,6 +36,7 @@ input[type=password],code{font-family:Mono,monospace}
 #clear{margin-top:12px}
 #email,#auth{font:14px Inter,system-ui}
 #who{font:12px Mono,monospace}
+.field-error{display:block;margin:6px 0 0;padding:7px 12px;border:1px solid #ffffff30;border-radius:12px;color:#fff;background:#ffffff0b;font:12px Inter,system-ui}
 nav{overflow:auto;margin-bottom:16px;padding:4px}
 nav button{border:none}
 .item{border-top:1px solid #ffffff15;padding:14px 0;flex-wrap:wrap}
