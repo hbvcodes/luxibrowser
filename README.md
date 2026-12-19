@@ -1,18 +1,16 @@
 # Luxi Browser
 
-Luxi Beta 0.1.5 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.6 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 After an upgrade, see changes since your previous version or read the full feature list. Reopen **Browser menu → What’s new** to compare versions offline.
 
 ## Accounts and default browser
 
-Open **Settings → Luxi Account & vault**. A 6–12 digit device PIN is required to access the vault. Use **Add login** to save passwords. WebView2 autofill passwords and OS passkeys are separate. Password reveals expire after 15 seconds. The vault locks after two minutes of inactivity. Closing the window clears the account session.
+Open **Settings → Account** to register with an email address and a unique password of at least 12 characters. Email is a sign-in ID only. There is no email verification or recovery. Windows can optionally remember a session using current-user DPAPI. Sign out before leaving a shared computer.
 
-Use **Account & backup** to create a username, sign in, and explicitly select vault passwords or browsing history and bookmarks. Save a manual encrypted snapshot with a separate passphrase of at least 16 characters. Replacing the snapshot overwrites all previously selected categories. Deleting local data does not delete a cloud snapshot. Use **Delete cloud backup** separately. There is no PIN, passphrase or account password recovery. The shared free project limits registrations to 30 attempts per ten minutes and encrypted snapshots to 4 MiB per account.
+Use **Add login** to save an entry. New entries, edits and deletions sync automatically to the account. The current website is suggested. WebView2 autofill and OS passkeys are separate. Use **History & bookmarks** to share a snapshot explicitly. The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion for modern browsers on Mac and other platforms. Sign in with the same credentials. The legacy 0.1.5 store remains separate and is not migrated.
 
-The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion. Open it in a modern Mac browser, set a local PIN, sign in and open the backup. **Cloud library** displays remote history, bookmarks and logins. Merge copies new logins to browser storage. Existing entries win. Clearing browser storage or moving the file can make the local copy unavailable. Windows merge also adds missing web history and bookmarks. Neither mode modifies other browsers’ history.
-
-Windows stores the vault encrypted with Web Crypto and wrapped with current-user DPAPI. Browser companions store the PIN-encrypted local vault in local storage. Each cloud snapshot uses fresh random salt and IV, PBKDF2-SHA256 (650,000 iterations), and AES-256-GCM with account-bound additional data. The PIN is a local access control. Use a long, unique passphrase for backups. This beta has not received an independent security audit.
+The client normalizes the email and maps it to a pseudonymous login ID. Separate PBKDF2-SHA256 derivations (650,000 iterations each) produce a login credential and an account-bound encryption key. Only the login credential is submitted for authentication. Password entries and shared browsing data are sealed locally using AES-256-GCM with a fresh IV and account-bound additional data. The account limit is 4 MiB. A weak password, compromised client or malicious software update could expose data. This beta has not been independently audited.
 
 To self-host, apply the migration under `supabase/migrations`, deploy `luxi-register` with its own publishable-key check and gateway JWT verification off, and update the public URL and publishable key in `Assets/Chrome/accounts/config.js` and the CSP in its sibling HTML. Server keys belong only in the function environment. Run `tools/Build-Companion.ps1` to generate the standalone companion.
 

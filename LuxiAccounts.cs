@@ -10,16 +10,16 @@ namespace Luxi;
 
 public partial class BrowserWindow
 {
-    private const string VaultFile = "luxi-vault.v1";
+    private const string SessionFile = "luxi-account.v2";
     private const string AccountsAddress = "https://accounts.luxi.invalid/accounts/index.html";
     private Window? accountWindow;
     private WebView2CompositionControl? accountsView;
-    private bool offeredVault;
+    private bool offeredAccount;
 
-    private void OfferVault()
+    private void OfferAccount()
     {
-        if (isPrivate || closing || offeredVault || receiptOpen || File.Exists(Path.Combine(BrowserStore.Root, VaultFile))) return;
-        offeredVault = true;
+        if (isPrivate || closing || offeredAccount || receiptOpen || File.Exists(Path.Combine(BrowserStore.Root, "account-offer.v2"))) return;
+        offeredAccount = true;
         Dispatcher.BeginInvoke(new Action(ShowAccounts));
     }
 
@@ -30,7 +30,7 @@ public partial class BrowserWindow
         var view = new WebView2CompositionControl { DefaultBackgroundColor = System.Drawing.Color.FromArgb(5,5,7) };
         var window = new Window
         {
-            Title = "Luxi Account", Owner = this, Icon = Icon, Content = view,
+            Title = "Account", Owner = this, Icon = Icon, Content = view,
             Width = 760, Height = 660, MinWidth = 460, MinHeight = 440,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
         };
@@ -72,26 +72,32 @@ public partial class BrowserWindow
                 {
                     switch (root.GetProperty("op").GetString())
                     {
-                        case "read": Reply(ReadVault()); break;
+                        case "read":
+                            BrowserStore.WriteAtomic("account-offer.v2", "seen", false);
+                            Reply(ReadSession()); break;
                         case "write":
                             var value = root.GetProperty("value").GetString()!;
                             var expected = root.GetProperty("previous").GetString();
-                            if (value.Length > 12_000_000) { Reply(null, true); break; }
-                            using (var gate = new Mutex(false, @"Local\Luxi.Vault.Write.v1"))
+                            if (value.Length > 16384) { Reply(null, true); break; }
+                            using (var gate = new Mutex(false, @"Local\Luxi.Account.Write.v2"))
                             {
                                 try { if (!gate.WaitOne(0)) { Reply(null, true); break; } }
                                 catch (AbandonedMutexException) { }
                                 try
                                 {
-                                    if (ReadVault() != expected) { Reply(null, true); break; }
+                                    if (ReadSession() != expected) { Reply(null, true); break; }
                                     var data = ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser);
-                                    BrowserStore.WriteAtomic(VaultFile, Convert.ToBase64String(data), false);
+                                    BrowserStore.WriteAtomic(SessionFile, Convert.ToBase64String(data), false);
                                     Reply(true);
                                 }
                                 finally { gate.ReleaseMutex(); }
                             }
                             break;
                         case "library": Reply(new { history = library.History, bookmarks = library.Bookmarks }); break;
+                        case "site":
+                            Reply(Uri.TryCreate(focused?.Data.Url, UriKind.Absolute, out var current) &&
+                                current.Scheme is "https" or "http" ? SiteOrigin(current.AbsoluteUri) : "");
+                            break;
                         case "open":
                             if (Uri.TryCreate(root.GetProperty("value").GetString(), UriKind.Absolute, out var url)
                                 && url.Scheme is "http" or "https" && url.UserInfo.Length == 0)
@@ -127,9 +133,9 @@ public partial class BrowserWindow
         }
     }
 
-    private static string? ReadVault()
+    private static string? ReadSession()
     {
-        var path = Path.Combine(BrowserStore.Root, VaultFile);
+        var path = Path.Combine(BrowserStore.Root, SessionFile);
         if (!File.Exists(path)) return null;
         return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(File.ReadAllText(path)), null, DataProtectionScope.CurrentUser));
     }

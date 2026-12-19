@@ -25,8 +25,17 @@ button.primary:hover{background:#ddd}
 label{display:block;font-size:12px;color:#dedee5;text-align:left;margin:13px 0}
 input:not([type=checkbox]){display:block;border-radius:13px;background:#05050788;padding:12px;margin-top:6px;width:100%;color:white}
 input[type=password],code{font-family:Mono,monospace}
-#pin,#repeat{text-align:center;font-size:17px;letter-spacing:6px}
-#unlock{width:100%;margin-top:5px}
+.mark{width:68px;height:68px;margin:0 auto 20px;display:grid;place-items:center;border:1px solid #ffffff40;border-radius:22px;background:linear-gradient(135deg,#ffffff25,#ffffff03);box-shadow:0 8px 36px #0005}
+#gate .mark svg{margin:0}
+#submit{width:100%;margin-top:5px;padding:12px}
+#switch{background:none;border:0;margin-top:10px;color:#ddd}
+#switch:hover{text-decoration:underline}
+#home nav{margin-top:14px}
+#rememberBox{display:flex;align-items:center;gap:8px}
+#remember{accent-color:white}
+#clear{margin-top:12px}
+#email,#auth{font:14px Inter,system-ui}
+#who{font:12px Mono,monospace}
 nav{overflow:auto;margin-bottom:16px;padding:4px}
 nav button{border:none}
 .item{border-top:1px solid #ffffff15;padding:14px 0;flex-wrap:wrap}

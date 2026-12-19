@@ -1,4 +1,14 @@
-# Luxi Beta 0.1.5
+# Luxi Beta 0.1.6
+
+**Account** now uses just your email and password. Set it up on first launch or open **Settings → Account**. Add a login to sync it automatically. Luxi suggests the current website and encrypts your entries before upload. Browser autofill and passkeys stay separate.
+
+On Mac, download **LuxiAccount.html** from this release, open it in a modern browser and sign in. Passwords appear automatically. Sharing history and bookmarks is optional.
+
+Email is a sign-in identifier. There is no email verification or password recovery. Use a strong, unique password. Choose **Stay signed in** only on a trusted Windows account.
+
+**Upgrading from 0.1.5** creates a separate account system. Previous encrypted files and backups are preserved but do not import automatically. If you need earlier entries, access them in 0.1.5 before updating and add them to Account separately.
+
+## Included from 0.1.5
 
 **Settings → Luxi Account & vault** lets you create a device PIN, save logins, reveal passwords for 15 seconds and lock the vault. PIN setup appears after the upgrade guide or on first launch. Existing WebView2 autofill passwords and Windows passkeys remain separate.
 

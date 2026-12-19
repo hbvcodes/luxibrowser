@@ -267,10 +267,10 @@ public partial class BrowserWindow
                     if (focused?.Data.Url.Length == 0) FocusSpeedDial();
                     else SendChromeState();
                     ShowUpdateReceipt();
-                    OfferVault();
+                    OfferAccount();
                     return;
                 case "whats-new": ShowUpdateReceipt(manual: true); return;
-                case "receipt-close": receiptOpen = false; OfferVault(); return;
+                case "receipt-close": receiptOpen = false; OfferAccount(); return;
                 case "layout": SetChromeLayout(value); return;
                 case "suggest": SuggestChrome(value); return;
                 case "tab-menu": ShowChromeTabMenu(value); return;

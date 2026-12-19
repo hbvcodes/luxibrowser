@@ -1,8 +1,8 @@
 'use strict';
 (() => {
   const releases = [
-    ['0.1.5','Luxi Account & vault','Create a device PIN to save, view and edit passwords in the vault. The vault locks after two minutes of inactivity. Browser autofill stays separate.'],
-    ['0.1.5','Encrypted backups','Save a snapshot of vault logins, history and bookmarks. Open it on another device with your account and backup passphrase. On Mac, use LuxiAccount.html from this release.'],
+    ['0.1.6','Account','Use your email and password to sign in. Logins added in Account sync automatically with end-to-end encryption. Browser autofill stays separate.'],
+    ['0.1.6','Across devices','Sign in to LuxiAccount.html on Mac to see your saved logins. History and bookmarks are shared only when you choose Save to account. Older encrypted data stays separate.'],
     ['0.1.5','Default browser','Open Settings → Set Luxi as default browser, then confirm in Windows. Web links and HTML files open in your running Luxi window.'],
     ['0.1.4','Desktop notifications','Click a desktop alert to return to the exact tab and workspace. Closing Luxi keeps it in the system tray when notification tabs are open. Right-click the tray icon to quit.'],
     ['0.1.3','Site notifications','Click a notification to return to its tab. Open Site controls to allow, block or reset notifications for an HTTPS site.'],

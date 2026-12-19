@@ -136,7 +136,7 @@ public partial class BrowserWindow
                 }));
                 break;
             default:
-                rows.Add(new("Luxi Account & vault", "Passwords, history and encrypted backups", ShowAccounts));
+                rows.Add(new("Account", "Synced passwords, history and bookmarks", ShowAccounts));
                 rows.Add(new("Set Luxi as default browser", "Confirm in Windows Default apps", SetDefaultBrowser));
                 rows.Add(new("Appearance & Liquid Glass", "Tabs and wallpapers", () => ShowChromeSettings("appearance")));
                 rows.Add(new("Memory", preferences.LowMemory ? "Low Memory" : "Balanced", () => ShowChromeSettings("memory")));

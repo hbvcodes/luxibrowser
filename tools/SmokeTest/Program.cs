@@ -79,7 +79,7 @@ internal static class Program
         window = new BrowserWindow(isPrivate) { ShowInTaskbar = false, Left = -12000, Top = -12000 };
         window.Show();
         await Until(() => Task.FromResult(Field<bool>("chromeReady")), "Chrome ready");
-        if (!isPrivate) await TestVault();
+        if (!isPrivate) await TestAccount();
         await Expect("document.activeElement.id === 'dial-input' && !search.value && state.tabs.length === 1",
             isPrivate ? "Private Speed Dial focus" : "Initial Speed Dial focus");
     }
@@ -127,9 +127,9 @@ internal static class Program
         Call("CloseTab",Field<BrowserTab>("focused"));
     }
 
-    private static async Task TestVault()
+    private static async Task TestAccount()
     {
-        await Until(() => Task.FromResult(Field<WebView2CompositionControl>("accountsView")?.CoreWebView2 != null), "Vault offered");
+        await Until(() => Task.FromResult(Field<WebView2CompositionControl>("accountsView")?.CoreWebView2 != null), "Account offered");
         var account = Field<WebView2CompositionControl>("accountsView").CoreWebView2;
         Task<string> Run(string js) => account.ExecuteScriptAsync(js);
         async Task Check(string js, string label)
@@ -137,59 +137,47 @@ internal static class Program
             try { await Until(async () => await Run("Boolean("+js+")") == "true", label); }
             catch { Console.WriteLine(await Run("document.getElementById('status')?.textContent")); throw; }
         }
-        await Check("!$('pinForm').hidden && !$('again').hidden","PIN setup");
-        await Run("$('pin').value=$('repeat').value='98264157';$('unlock').click()");
-        await Check("!$('home').hidden && !busy","PIN created");
-        await Run("$('add').click();$('site').value='example.invalid';$('username').value='test';$('secret').value='test-value';$('editor').requestSubmit()");
-        await Check("entries.length===1 && !busy && !$('entries').textContent.includes('test-value')","Masked vault entry");
-        if (File.ReadAllText(Path.Combine(Profile,"luxi-vault.v1")).Contains("test-value")) throw new Exception("Plaintext password");
-        await Run("$('lock').click()");
-        await Check("!$('pinForm').hidden && $('again').hidden && !localKey","Locked on reload");
-        await Run("$('pin').value='195703';$('unlock').click()");
-        await Check("failures===1 && $('home').hidden && !entries.length","Incorrect PIN refused");
-        await Run("$('pin').value='98264157';$('unlock').click()");
-        await Check("entries.length===1 && !busy","Vault unlocked");
-        await Run("$('entries').querySelector('button').click()");
-        await Check("$('entries').textContent.includes('test-value')","Password revealed after unlock");
+        await Check("!busy && creating && !$('gate').hidden && !$('pin') && $('email').type==='email'", "Simple email signup");
         if (Environment.GetEnvironmentVariable("LUXI_LIVE_ACCOUNT_TEST") == "1")
         {
-            var handle="luxiqa_"+Guid.NewGuid().ToString("N")[..16];
-            var password=Guid.NewGuid().ToString("N");
-            var phrase=Guid.NewGuid().ToString("N");
-            Console.WriteLine("Disposable test handle "+handle);
+            var email=Guid.NewGuid().ToString("N")+"@example.invalid";
+            string login=$"$('email').value='{email}';$('auth').value='{Guid.NewGuid():N}';$('submit').click()";
+            await Run("$('remember').checked=true;"+login);
+            await Check("session && !$('home').hidden && !busy","Email registration");
+            Console.WriteLine("Disposable test id "+await Run("session.uid"));
+            await Run("$('add').click();$('site').value='example.invalid';$('username').value='test';$('secret').value='test-value';$('editor').requestSubmit()");
+            await Check("revision && entries.length===1 && !busy && !$('entries').textContent.includes('test-value')","Automatic encrypted sync");
+            await Check("!savedSession.includes('test-value')","Saved session excludes logins");
             Field<LibraryData>("library").History.Add(new Link("Synthetic history","https://history.invalid/"));
-            string login=$"tab('cloud');$('handle').value='{handle}';$('auth').value='{password}';";
-            await Run(login+"$('signup').click()");
-            await Check("!!session && !busy","Supabase registration");
-            await Run($"$('phrase').value=$('checkPhrase').value='{phrase}';$('includeVault').checked=$('includeLibrary').checked=true;$('backup').click()");
-            await Check("$('ask').open","Explicit backup confirmation");
+            await Run("tab('library');$('share').click()");
+            await Check("$('ask').open","History opt-in");
             await Run("$('ask').close('yes')");
-            await Check("!!session.revision && !busy","Encrypted backup stored");
+            await Check("historyItems.length && !busy","History synced");
+            Field<LibraryData>("library").History.RemoveAll(l=>l.Url=="https://history.invalid/");
             var second = new WebView2CompositionControl();
             var host = new Window {Content=second,ShowInTaskbar=false,Left=-12000,Top=-12000};
             host.Show();
             await second.EnsureCoreWebView2Async(account.Environment);
+            var desktop=account;
             account=second.CoreWebView2;
             account.Settings.IsPasswordAutosaveEnabled=false;
             account.Navigate(new Uri(Path.GetFullPath("dist/LuxiAccount.html")).AbsoluteUri);
-            await Check("!$('pinForm').hidden && !native","Portable companion opens");
-            await Run("$('pin').value=$('repeat').value='87912365';$('unlock').click()");
-            await Check("!$('home').hidden && !busy","Second device PIN");
-            await Run(login+"$('login').querySelector('.primary').click()");
-            await Check("!!session?.revision && !busy","Companion login");
-            await Run("$('phrase').value='not the right phrase';$('read').click()");
-            await Check("!busy && !remote && $('status').textContent.includes('Wrong')","Wrong backup phrase refused");
-            await Run($"$('phrase').value='{phrase}';$('read').click()");
-            await Check("remote?.entries[0].password==='test-value' && remote.bookmarks.length>0 && remote.history.some(h=>h.Url==='https://history.invalid/') && !busy","Companion decrypts history, logins and bookmarks");
-            await Run("$('links').querySelector('[data-reveal]').click()");
-            await Check("$('links').textContent.includes('test-value') && $('links').textContent.includes('Synthetic history')","Cross-device password reveal and history");
-            await Run("$('import').click()");
-            await Check("$('ask').open","Confirm import");
-            await Run("$('ask').close('yes')");
-            await Check("!busy && entries[0]?.password==='test-value'","Merged into second vault");
-            Field<LibraryData>("library").History.RemoveAll(l=>l.Url=="https://history.invalid/");
+            await Check("!creating && !native","Companion sign in");
+            await Run(login);
+            await Check("!busy && entries[0]?.password==='test-value' && historyItems.some(h=>h.Url==='https://history.invalid/') && bookmarks.length>0","Second device decrypts automatically");
+            await Run("$('entries').querySelector('button').click()");
+            await Check("$('entries').textContent.includes('test-value')","Reveal password");
+            await Run("edit(entries[0]);$('secret').value='changed-value';$('editor').requestSubmit()");
+            await Check("!busy && entries[0]?.password==='changed-value'","Second device saves edit");
+            await Run("$('logout').click()");
+            await Check("!session && !busy && !entries.length && !$('entries').textContent.includes('test-value')","Sign out clears data");
             second.Dispose();
             host.Close();
+            account=desktop;
+            await Run("location.reload()");
+            await Check("!busy && !!session && entries[0]?.password==='changed-value'","Remembered session restores remote change");
+            await Run("$('logout').click()");
+            await Check("!busy && !session && !savedSession","Sign out removes session");
         }
         Field<Window>("accountWindow").Close();
         await Js("search.focus()");
