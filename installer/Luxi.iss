@@ -1,4 +1,4 @@
-#define LuxiVersion "0.1.4"
+#define LuxiVersion "0.1.5"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}
@@ -21,6 +21,7 @@ SetupIconFile=..\Assets\Luxi.ico
 UninstallDisplayIcon={app}\LuxiBrowser.exe
 CloseApplications=yes
 AppMutex=LuxiBrowser.Running.E076C3AC
+ChangesAssociations=yes
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern dark includetitlebar
@@ -37,6 +38,26 @@ Source: "..\Assets\Luxi.ico"; DestDir: "{app}"; DestName: "Luxi-Taskbar.ico"; Fl
 [Icons]
 Name: "{userprograms}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"; IconFilename: "{app}\Luxi-Taskbar.ico"
 Name: "{userdesktop}\Luxi Browser"; Filename: "{app}\LuxiBrowser.exe"; IconFilename: "{app}\Luxi-Taskbar.ico"; Tasks: desktopicon
+
+[Registry]
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser"; ValueType: string; ValueName: ""; ValueData: "Luxi Browser"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\DefaultIcon"; ValueType: string; ValueData: """{app}\LuxiBrowser.exe"",0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\shell\open\command"; ValueType: string; ValueData: """{app}\LuxiBrowser.exe"""
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Luxi Browser"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Browse websites and open HTML documents with Luxi."
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\LuxiBrowser.exe"",0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities\Startmenu"; ValueType: string; ValueName: "StartMenuInternet"; ValueData: "LuxiBrowser"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "LuxiBrowserHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "LuxiBrowserHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "LuxiBrowserHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "LuxiBrowserHTML"
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML"; ValueType: string; ValueData: "Luxi HTML Document"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Luxi Browser"
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML\Application"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\LuxiBrowser.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML\DefaultIcon"; ValueType: string; ValueData: """{app}\LuxiBrowser.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\LuxiBrowserHTML\shell\open\command"; ValueType: string; ValueData: """{app}\LuxiBrowser.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Luxi Browser"; ValueData: "Software\Clients\StartMenuInternet\LuxiBrowser\Capabilities"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\LuxiBrowser.exe"; Description: "Launch Luxi Browser"; Flags: nowait postinstall skipifsilent

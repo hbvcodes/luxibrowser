@@ -140,6 +140,8 @@ public partial class BrowserWindow
                     Changed(); Render();
                 });
                 Check("Restore previous session", preferences.RestoreSession, value => preferences.RestoreSession = value);
+                stack.Children.Add(MakeButton("Set Luxi as default browser", SetDefaultBrowser));
+                stack.Children.Add(MakeButton("Luxi Account & vault", ShowAccounts));
                 Check("Keep Luxi in the tray when notification tabs are open", preferences.BackgroundNotifications, value => preferences.BackgroundNotifications = value);
                 Check("Reopen protected tabs at startup", preferences.RestoreProtected, value => preferences.RestoreProtected = value);
                 TextSetting("Homepage", preferences.Homepage, value =>

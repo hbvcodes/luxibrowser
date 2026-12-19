@@ -101,6 +101,7 @@ public partial class BrowserWindow
             case "Startup and search":
                 Toggle("Restore previous session", preferences.RestoreSession, value => preferences.RestoreSession = value);
                 Toggle("Reopen protected tabs at startup", preferences.RestoreProtected, value => preferences.RestoreProtected = value);
+                Toggle("Keep Luxi in the tray for notifications", preferences.BackgroundNotifications, value => preferences.BackgroundNotifications = value);
                 Edit("Homepage", preferences.Homepage, value =>
                 {
                     if (value.Length > 0 && !IsWebUrl(value)) return false;
@@ -116,6 +117,7 @@ public partial class BrowserWindow
                 rows.Add(new("Reset startup and search", "", () => Change(() =>
                 {
                     preferences.RestoreSession = defaults.RestoreSession;
+                    preferences.BackgroundNotifications = defaults.BackgroundNotifications;
                     preferences.RestoreProtected = defaults.RestoreProtected;
                     preferences.Homepage = defaults.Homepage;
                     preferences.SearchUrl = defaults.SearchUrl;
@@ -134,6 +136,8 @@ public partial class BrowserWindow
                 }));
                 break;
             default:
+                rows.Add(new("Luxi Account & vault", "Passwords, history and encrypted backups", ShowAccounts));
+                rows.Add(new("Set Luxi as default browser", "Confirm in Windows Default apps", SetDefaultBrowser));
                 rows.Add(new("Appearance & Liquid Glass", "Tabs and wallpapers", () => ShowChromeSettings("appearance")));
                 rows.Add(new("Memory", preferences.LowMemory ? "Low Memory" : "Balanced", () => ShowChromeSettings("memory")));
                 rows.Add(new("Startup and search", preferences.SearchUrl == Preferences.GoogleSearch ? "Google" : "Custom search", () => ShowChromeSettings("startup")));

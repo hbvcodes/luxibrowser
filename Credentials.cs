@@ -34,12 +34,13 @@ public partial class BrowserWindow
         bool enabled = credentialSettings.Value.OfferToSavePasswords;
         var rows = new ActionRow[]
         {
+            new("Open Luxi vault", "View and save logins with your PIN", ShowAccounts),
             new(enabled ? "Turn off password saving" : "Offer to save passwords", enabled ? "On" : "Off",
                 () => ChangePasswordSaving(!enabled)),
-            new("Delete saved passwords", "This Luxi profile", DeleteSavedPasswords),
+            new("Delete autofill passwords", "WebView2 only · Luxi vault stays intact", DeleteSavedPasswords),
             new("Manage Windows passkeys", "Windows Hello and passkey providers", OpenPasskeySettings)
         };
-        const string intro = "Luxi offers to save and autofill passwords on regular tabs. Websites can ask to create a passkey using Windows Hello or another authenticator.";
+        const string intro = "The PIN protects entries added to Luxi vault. Browser autofill and Windows passkeys are separate and cannot be displayed in the vault.";
         string help = result is null ? intro : result + " " + intro;
         if (htmlChrome) DisplayChromePanel(CredentialsTitle, rows, help);
         else ShowActions(CredentialsTitle, rows, help);
@@ -67,7 +68,7 @@ public partial class BrowserWindow
     private void DeleteSavedPasswords()
     {
         if (changingCredentials || isPrivate || !ConfirmHistoryDeletion("Delete saved passwords?",
-            "Delete all passwords saved in this Luxi profile? Passkeys are managed by their provider.")) return;
+            "Delete all browser autofill passwords? Vault entries and passkeys will stay intact.")) return;
         RunCredentialAction(async profile =>
         {
             await profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.PasswordAutosave);

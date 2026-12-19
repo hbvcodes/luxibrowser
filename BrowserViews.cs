@@ -109,7 +109,8 @@ public partial class BrowserWindow
             view.ZoomFactor = Math.Clamp(tab.Data.Zoom, .25, 5);
             tab.State = ViewState.Live;
             if (IsForeground(tab)) UpdateHost();
-            if (Uri.TryCreate(tab.Data.Url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            if (Uri.TryCreate(tab.Data.Url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme is "http" or "https" || (uri.IsFile && tab.LocalDocument == uri.AbsoluteUri)))
                 view.CoreWebView2.Navigate(uri.AbsoluteUri);
             else NavigateTab(tab, "");
             RefreshTabs();
@@ -185,6 +186,8 @@ public partial class BrowserWindow
         core.NavigationStarting += (_, e) =>
         {
             if (e.Uri == "about:blank" && popupLinks.ContainsKey(tab)) return;
+            if (tab.LocalDocument != null && Uri.TryCreate(e.Uri, UriKind.Absolute, out var file) &&
+                file.IsFile && file.AbsoluteUri == tab.LocalDocument) return;
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             {
                 e.Cancel = true;
@@ -204,6 +207,7 @@ public partial class BrowserWindow
             if (Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             {
                 if (change.IsNewDocument) ClearSiteUi(tab);
+                tab.LocalDocument = null;
                 if (tab.Data.Url != core.Source) ForgetTabPreview(tab);
                 tab.Data.Url = core.Source;
                 if (change.IsNewDocument) _ = RefreshNotificationPermission(tab, core);

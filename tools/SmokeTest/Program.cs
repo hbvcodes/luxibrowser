@@ -37,6 +37,7 @@ internal static class Program
                     Reading = [new("First story", "https://first.invalid/")]
                 }));
                 await Test();
+                await TestDefaultBrowser();
                 await TestReceipt("0.0.7", true);
                 await TestReceipt("0.1.0", false);
                 result = 0;
@@ -78,8 +79,120 @@ internal static class Program
         window = new BrowserWindow(isPrivate) { ShowInTaskbar = false, Left = -12000, Top = -12000 };
         window.Show();
         await Until(() => Task.FromResult(Field<bool>("chromeReady")), "Chrome ready");
+        if (!isPrivate) await TestVault();
         await Expect("document.activeElement.id === 'dial-input' && !search.value && state.tabs.length === 1",
             isPrivate ? "Private Speed Dial focus" : "Initial Speed Dial focus");
+    }
+
+    private static async Task TestDefaultBrowser()
+    {
+        var type = typeof(BrowserWindow).Assembly.GetType("Luxi.DefaultBrowser")!;
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        const string exe = @"C:\Luxi Browser\LuxiBrowser.exe";
+        var registration = (IEnumerable<(string Path, string Name, string Value)>)type.GetMethod("Registration", flags)!.Invoke(null,[exe])!;
+        string path = @"Software\LuxiSmoke-" + Guid.NewGuid().ToString("N");
+        var root = Microsoft.Win32.Registry.CurrentUser;
+        using (var test = root.CreateSubKey(path, true, Microsoft.Win32.RegistryOptions.Volatile))
+        {
+            foreach (var (key,name,value) in registration)
+            {
+                using var sub = test.CreateSubKey(key,true,Microsoft.Win32.RegistryOptions.Volatile);
+                sub.SetValue(name,value);
+            }
+            using var apps = test.OpenSubKey(@"Software\RegisteredApplications")!;
+            var cap = apps.GetValue("Luxi Browser") as string;
+            using var protocols = test.OpenSubKey(cap + @"\URLAssociations")!;
+            using var files = test.OpenSubKey(cap + @"\FileAssociations")!;
+            using var command = test.OpenSubKey(@"Software\Classes\LuxiBrowserHTML\shell\open\command")!;
+            if ((string?)protocols.GetValue("https") != "LuxiBrowserHTML" || (string?)protocols.GetValue("http") != "LuxiBrowserHTML"
+                || (string?)files.GetValue(".html") != "LuxiBrowserHTML" || (string?)command.GetValue("") != "\""+exe+"\" \"%1\"")
+                throw new Exception("Invalid default browser registration");
+        }
+        root.DeleteSubKeyTree(path);
+        Console.WriteLine("PASS Isolated Windows default app registration");
+        var file = Path.Combine(Profile,"Local page.html");
+        File.WriteAllText(file,"<!doctype html><title>Local test page</title>");
+        string? Target(string input) => (string?)type.GetMethod("Target",flags)!.Invoke(null,[input]);
+        if (Target("javascript:alert(1)")!=null || Target("https://example.invalid/") == null || Target(file)==null)
+            throw new Exception("Invalid URL handling");
+        var launch = typeof(BrowserWindow).Assembly.GetType("Luxi.ExternalLaunch")!;
+        using var listener = (IDisposable)Activator.CreateInstance(launch)!;
+        var task = (Task)launch.GetMethod("Listen",NonPublic)!.Invoke(listener,[window])!;
+        Console.WriteLine("PASS External URL validation");
+        if (!await Task.Run(() => (bool)launch.GetMethod("Forward",flags)!.Invoke(null,[file])!).WaitAsync(TimeSpan.FromSeconds(5))) throw new Exception("Could not forward HTML file");
+        Console.WriteLine("PASS External URL forwarded");
+        await Until(()=>Task.FromResult(Field<BrowserTab>("focused").Data.Title=="Local test page"),"External HTML opens in running Luxi");
+        listener.Dispose();
+        await task.WaitAsync(TimeSpan.FromSeconds(5));
+        Call("CloseTab",Field<BrowserTab>("focused"));
+    }
+
+    private static async Task TestVault()
+    {
+        await Until(() => Task.FromResult(Field<WebView2CompositionControl>("accountsView")?.CoreWebView2 != null), "Vault offered");
+        var account = Field<WebView2CompositionControl>("accountsView").CoreWebView2;
+        Task<string> Run(string js) => account.ExecuteScriptAsync(js);
+        async Task Check(string js, string label)
+        {
+            try { await Until(async () => await Run("Boolean("+js+")") == "true", label); }
+            catch { Console.WriteLine(await Run("document.getElementById('status')?.textContent")); throw; }
+        }
+        await Check("!$('pinForm').hidden && !$('again').hidden","PIN setup");
+        await Run("$('pin').value=$('repeat').value='98264157';$('unlock').click()");
+        await Check("!$('home').hidden && !busy","PIN created");
+        await Run("$('add').click();$('site').value='example.invalid';$('username').value='test';$('secret').value='test-value';$('editor').requestSubmit()");
+        await Check("entries.length===1 && !busy && !$('entries').textContent.includes('test-value')","Masked vault entry");
+        if (File.ReadAllText(Path.Combine(Profile,"luxi-vault.v1")).Contains("test-value")) throw new Exception("Plaintext password");
+        await Run("$('lock').click()");
+        await Check("!$('pinForm').hidden && $('again').hidden && !localKey","Locked on reload");
+        await Run("$('pin').value='195703';$('unlock').click()");
+        await Check("failures===1 && $('home').hidden && !entries.length","Incorrect PIN refused");
+        await Run("$('pin').value='98264157';$('unlock').click()");
+        await Check("entries.length===1 && !busy","Vault unlocked");
+        await Run("$('entries').querySelector('button').click()");
+        await Check("$('entries').textContent.includes('test-value')","Password revealed after unlock");
+        if (Environment.GetEnvironmentVariable("LUXI_LIVE_ACCOUNT_TEST") == "1")
+        {
+            var handle="luxiqa_"+Guid.NewGuid().ToString("N")[..16];
+            var password=Guid.NewGuid().ToString("N");
+            var phrase=Guid.NewGuid().ToString("N");
+            Console.WriteLine("Disposable test handle "+handle);
+            Field<LibraryData>("library").History.Add(new Link("Synthetic history","https://history.invalid/"));
+            string login=$"tab('cloud');$('handle').value='{handle}';$('auth').value='{password}';";
+            await Run(login+"$('signup').click()");
+            await Check("!!session && !busy","Supabase registration");
+            await Run($"$('phrase').value=$('checkPhrase').value='{phrase}';$('includeVault').checked=$('includeLibrary').checked=true;$('backup').click()");
+            await Check("$('ask').open","Explicit backup confirmation");
+            await Run("$('ask').close('yes')");
+            await Check("!!session.revision && !busy","Encrypted backup stored");
+            var second = new WebView2CompositionControl();
+            var host = new Window {Content=second,ShowInTaskbar=false,Left=-12000,Top=-12000};
+            host.Show();
+            await second.EnsureCoreWebView2Async(account.Environment);
+            account=second.CoreWebView2;
+            account.Settings.IsPasswordAutosaveEnabled=false;
+            account.Navigate(new Uri(Path.GetFullPath("dist/LuxiAccount.html")).AbsoluteUri);
+            await Check("!$('pinForm').hidden && !native","Portable companion opens");
+            await Run("$('pin').value=$('repeat').value='87912365';$('unlock').click()");
+            await Check("!$('home').hidden && !busy","Second device PIN");
+            await Run(login+"$('login').querySelector('.primary').click()");
+            await Check("!!session?.revision && !busy","Companion login");
+            await Run("$('phrase').value='not the right phrase';$('read').click()");
+            await Check("!busy && !remote && $('status').textContent.includes('Wrong')","Wrong backup phrase refused");
+            await Run($"$('phrase').value='{phrase}';$('read').click()");
+            await Check("remote?.entries[0].password==='test-value' && remote.bookmarks.length>0 && remote.history.some(h=>h.Url==='https://history.invalid/') && !busy","Companion decrypts history, logins and bookmarks");
+            await Run("$('links').querySelector('[data-reveal]').click()");
+            await Check("$('links').textContent.includes('test-value') && $('links').textContent.includes('Synthetic history')","Cross-device password reveal and history");
+            await Run("$('import').click()");
+            await Check("$('ask').open","Confirm import");
+            await Run("$('ask').close('yes')");
+            await Check("!busy && entries[0]?.password==='test-value'","Merged into second vault");
+            Field<LibraryData>("library").History.RemoveAll(l=>l.Url=="https://history.invalid/");
+            second.Dispose();
+            host.Close();
+        }
+        Field<Window>("accountWindow").Close();
+        await Js("search.focus()");
     }
 
     private static async Task TestReceipt(string from, bool skipped)

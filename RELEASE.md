@@ -1,4 +1,16 @@
-# Luxi Beta 0.1.4
+# Luxi Beta 0.1.5
+
+**Settings → Luxi Account & vault** lets you create a device PIN, save logins, reveal passwords for 15 seconds and lock the vault. PIN setup appears after the upgrade guide or on first launch. Existing WebView2 autofill passwords and Windows passkeys remain separate.
+
+**Account & backup** lets you create a username and password and choose what to save. Use a separate backup passphrase. Each manual backup replaces the previous snapshot. Save again after changes or deletions. The account password, PIN and backup passphrase have no recovery service.
+
+**On Mac**, download **LuxiAccount.html** from this release and open it in a modern browser. Set a local PIN, sign in and open your backup with the same passphrase. View passwords and history in Cloud library. Merging keeps a local copy of new logins after sign-out. This companion does not modify Safari or Chrome history.
+
+**Settings → Set Luxi as default browser** opens Windows Default apps. Choose Luxi Browser and confirm. Windows can send HTTP, HTTPS, HTM and HTML to the running Luxi window.
+
+Use **Check for updates** to upgrade or **luxibrowsersetup.exe** for a fresh Windows x64 installation.
+
+## Included from 0.1.4
 
 Luxi shows desktop alerts when its window is in the background, minimized or closed to the system tray. Click an alert to restore its original workspace and tab and send the click back to the site.
 

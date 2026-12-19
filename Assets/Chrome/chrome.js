@@ -415,6 +415,7 @@ function render(model) {
   }
   byId('ws-label').textContent = model.workspace;
   show(byId('private-pill'), model.privateWindow);
+  show(byId('account-menu'), !model.privateWindow);
   byId('frame').classList.toggle('private-window', model.privateWindow);
   byId('frame').classList.toggle('fullscreen', model.fullscreen);
   const strip = byId('tab-strip');

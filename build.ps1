@@ -10,6 +10,7 @@ Push-Location $PSScriptRoot
 try {
     & $Dotnet publish LuxiBrowser.csproj -c Release -r win-x64 --self-contained true -o dist/publish --source https://api.nuget.org/v3/index.json
     if ($LASTEXITCODE -ne 0) { throw 'Luxi publish failed.' }
+    & ./tools/Build-Companion.ps1
 
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem

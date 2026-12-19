@@ -171,6 +171,7 @@ public partial class BrowserWindow : Window
             if (canClose) return;
             e.Cancel = true;
             if (closing) return;
+            accountWindow?.Close();
             if (TryCloseToTray()) return;
             closing = true;
             RemoveTray();
@@ -214,7 +215,16 @@ public partial class BrowserWindow : Window
         };
     }
 
-    public void OpenExternal(string url) => NewTab(url);
+    public void OpenExternal(string url)
+    {
+        if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            var tab = NewTab(url, false);
+            tab.LocalDocument = url;
+            SelectTab(tab);
+        }
+        else NewTab(url);
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
@@ -730,8 +740,8 @@ public partial class BrowserWindow : Window
         {
             var session = new SessionData
             {
-                Workspace = workspace, Selected = active is null ? 0 : tabs.IndexOf(active),
-                Tabs = tabs.Select(t => t.Data).ToList(), Workspaces = workspaces
+                Workspace = workspace, Selected = active is null ? 0 : tabs.TakeWhile(t => t != active).Count(t => t.LocalDocument == null),
+                Tabs = tabs.Where(t => t.LocalDocument == null).Select(t => t.Data).ToList(), Workspaces = workspaces
             };
             string sessionJson = JsonSerializer.Serialize(session, BrowserStore.Json);
             string libraryJson = JsonSerializer.Serialize(library, BrowserStore.Json);

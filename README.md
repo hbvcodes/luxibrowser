@@ -1,8 +1,22 @@
 # Luxi Browser
 
-Luxi Beta 0.1.4 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.5 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
 
 After an upgrade, see changes since your previous version or read the full feature list. Reopen **Browser menu → What’s new** to compare versions offline.
+
+## Accounts and default browser
+
+Open **Settings → Luxi Account & vault**. A 6–12 digit device PIN is required to access the vault. Use **Add login** to save passwords. WebView2 autofill passwords and OS passkeys are separate. Password reveals expire after 15 seconds. The vault locks after two minutes of inactivity. Closing the window clears the account session.
+
+Use **Account & backup** to create a username, sign in, and explicitly select vault passwords or browsing history and bookmarks. Save a manual encrypted snapshot with a separate passphrase of at least 16 characters. Replacing the snapshot overwrites all previously selected categories. Deleting local data does not delete a cloud snapshot. Use **Delete cloud backup** separately. There is no PIN, passphrase or account password recovery. The shared free project limits registrations to 30 attempts per ten minutes and encrypted snapshots to 4 MiB per account.
+
+The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion. Open it in a modern Mac browser, set a local PIN, sign in and open the backup. **Cloud library** displays remote history, bookmarks and logins. Merge copies new logins to browser storage. Existing entries win. Clearing browser storage or moving the file can make the local copy unavailable. Windows merge also adds missing web history and bookmarks. Neither mode modifies other browsers’ history.
+
+Windows stores the vault encrypted with Web Crypto and wrapped with current-user DPAPI. Browser companions store the PIN-encrypted local vault in local storage. Each cloud snapshot uses fresh random salt and IV, PBKDF2-SHA256 (650,000 iterations), and AES-256-GCM with account-bound additional data. The PIN is a local access control. Use a long, unique passphrase for backups. This beta has not received an independent security audit.
+
+To self-host, apply the migration under `supabase/migrations`, deploy `luxi-register` with its own publishable-key check and gateway JWT verification off, and update the public URL and publishable key in `Assets/Chrome/accounts/config.js` and the CSP in its sibling HTML. Server keys belong only in the function environment. Run `tools/Build-Companion.ps1` to generate the standalone companion.
+
+Use **Settings → Set Luxi as default browser** to choose Luxi in Windows Default apps. The installer registers HTTP, HTTPS, HTM and HTML for the current user. The in-app updater also registers these handlers on the next installed launch. Windows requires the user to confirm default associations.
 
 ## New in 0.1.0
 

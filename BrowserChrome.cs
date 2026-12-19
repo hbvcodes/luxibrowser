@@ -267,9 +267,10 @@ public partial class BrowserWindow
                     if (focused?.Data.Url.Length == 0) FocusSpeedDial();
                     else SendChromeState();
                     ShowUpdateReceipt();
+                    OfferVault();
                     return;
                 case "whats-new": ShowUpdateReceipt(manual: true); return;
-                case "receipt-close": receiptOpen = false; return;
+                case "receipt-close": receiptOpen = false; OfferVault(); return;
                 case "layout": SetChromeLayout(value); return;
                 case "suggest": SuggestChrome(value); return;
                 case "tab-menu": ShowChromeTabMenu(value); return;
@@ -393,6 +394,7 @@ public partial class BrowserWindow
             case "performance": ShowPerformance(); break;
             case "updates": CheckForUpdates(); break;
             case "credentials": ShowCredentials(); break;
+            case "account": ShowAccounts(); break;
             case "settings":
                 if (!isPrivate) ShowSettings();
                 break;

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src https://vsuddqmawnbjmefsbimo.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Luxi Account</title>
+<link rel="stylesheet" href="vault.css">
+<script defer src="config.js"></script>
+<script defer src="vault.js"></script>
+</head>
+<body>
+<header><b><svg width="29" height="29" viewBox="0 0 24 24" fill="none"><path d="M7 4V17H18" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17.5" cy="6.5" r="2.2" fill="white"/></svg>Luxi <small>Account</small></b><button id="lock" hidden>Lock vault</button></header>
+<main>
+<section id="gate">
+<svg width="56" height="56" viewBox="0 0 56 56" stroke="currentColor" fill="none" stroke-width="1.6"><rect x="9" y="22" width="38" height="28" rx="10"/><path d="M17 22v-6a11 11 0 0 1 22 0v6M28 33v7"/><circle cx="28" cy="33" r="2"/></svg>
+<h1 id="heading">Opening vault…</h1>
+<p id="hint"></p>
+<form id="pinForm" hidden autocomplete="off">
+<label>Device PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6,12}" minlength="6" maxlength="12" autocomplete="off" required></label>
+<label id="again">Confirm PIN<input id="repeat" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+<button class="primary" id="unlock">Unlock</button>
+</form>
+<p class="fine">Your PIN stays on this device. Keep it safe. Luxi can’t recover a forgotten PIN.</p>
+</section>
+<div id="home" hidden>
+<nav><button data-tab="vault">Passwords</button><button data-tab="cloud">Account &amp; backup</button><button data-tab="library">Cloud library</button></nav>
+<section id="vault">
+<div class="row"><h2>Passwords</h2><button id="add" class="primary">＋ Add login</button></div>
+<p id="note">Only logins saved here appear in your vault. Browser autofill stays separate.</p>
+<form id="editor" hidden autocomplete="off">
+<label>Website<input id="site" placeholder="example.com" maxlength="2048" required></label>
+<label>Username or email<input id="username" maxlength="512" required></label>
+<label>Password<input id="secret" autocomplete="new-password" type="password" maxlength="4096" required></label>
+<div class="row"><button type="button" id="cancel">Cancel</button><button class="primary">Save login</button></div>
+</form>
+<input id="filter" type="search" placeholder="Search sites and usernames" aria-label="Search passwords">
+<div id="entries"></div>
+</section>
+<section id="cloud" hidden>
+<h2>Luxi Account</h2>
+<p id="offline" hidden>Cloud sync isn’t connected yet. Your encrypted vault works locally.</p>
+<form id="login" hidden autocomplete="off">
+<p>Sign in to save an encrypted backup or open one on another device.</p>
+<label>Luxi username<input id="handle" pattern="[a-zA-Z0-9_]{4,30}" placeholder="4–30 letters, numbers or underscores" required maxlength="30" autocapitalize="none"></label>
+<p class="fine">Keep your username and account password safe. Email recovery is unavailable.</p>
+<label>Account password<input id="auth" type="password" required minlength="12" maxlength="128" autocomplete="off" placeholder="At least 12 characters"></label>
+<div class="row"><button id="signin" class="primary">Sign in</button><button id="signup">Create account</button></div>
+</form>
+<div id="connected" hidden>
+<div class="row"><small id="who"></small><button id="logout">Sign out</button></div>
+<p id="summary"></p>
+<form id="sync" autocomplete="off">
+<label>Backup passphrase<input id="phrase" type="password" autocomplete="off" minlength="16" required placeholder="At least 16 characters, different from your login"></label>
+<label id="confirmBox" hidden>Confirm backup passphrase<input id="checkPhrase" type="password" autocomplete="off"></label>
+<p class="fine">Use the same passphrase on every device. It never goes to Supabase. Without it, your backup can’t be recovered.</p>
+<div id="choices">
+<label><input type="checkbox" id="includeVault"> Vault passwords</label>
+<label><input type="checkbox" id="includeLibrary"> History and bookmarks, including full URLs</label>
+</div>
+<div class="row"><button id="read">Open backup</button><button class="primary" id="backup">Save backup</button></div>
+</form>
+<button id="erase">Delete cloud backup</button>
+</div>
+</section>
+<section id="library" hidden>
+<div class="row"><h2>Cloud library</h2><button id="import" hidden>Merge into device</button></div>
+<p id="stats">Open a backup from Account &amp; backup to see synced items here.</p>
+<input type="search" id="find" placeholder="Search logins, history and bookmarks" aria-label="Search cloud library">
+<div id="links"></div>
+</section>
+</div>
+<div role="status" id="status"></div>
+</main>
+<dialog id="ask"><h2 id="question"></h2><p id="detail"></p><form method="dialog" class="row"><button value="no" autofocus>Cancel</button><button value="yes" class="primary">Continue</button></form></dialog>
+</body></html>

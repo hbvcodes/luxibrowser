@@ -8,6 +8,7 @@ namespace Luxi;
 public partial class App : Application
 {
     private Mutex? running;
+    private readonly ExternalLaunch launches = new();
     private const string UpdatingMutex = "LuxiBrowser.Updating.E076C3AC";
     internal ReleaseUpdates.StagedUpdate? PendingUpdate { get; set; }
 
@@ -21,12 +22,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        if (e.Args.Length == 0 && BrowserWindow.WakeTrayWindow())
+        string? target = e.Args.Length == 1 ? DefaultBrowser.Target(e.Args[0]) : null;
+        running = new Mutex(false, "LuxiBrowser.Running.E076C3AC", out bool first);
+        if ((!first && ExternalLaunch.Forward(target ?? "")) || (target == null && BrowserWindow.WakeTrayWindow()))
         {
             Shutdown();
             return;
         }
-        running = new Mutex(false, "LuxiBrowser.Running.E076C3AC");
         if (SystemParameters.HighContrast)
         {
             Resources["Surface"] = SystemColors.WindowBrush;
@@ -39,15 +41,17 @@ public partial class App : Application
             Resources["Hover"] = SystemColors.ControlBrush;
             Resources["Selected"] = SystemColors.ControlBrush;
         }
+        if (Environment.GetEnvironmentVariable("LUXI_DATA_DIR") == null && Directory.EnumerateFiles(AppContext.BaseDirectory, "unins*.exe").Any())
+            DefaultBrowser.Register();
         var window = new BrowserWindow(false);
         window.Show();
-        if (e.Args.Length == 1 && Uri.TryCreate(e.Args[0], UriKind.Absolute, out var uri)
-            && uri.Scheme is "http" or "https")
-            window.OpenExternal(uri.AbsoluteUri);
+        if (target != null) window.OpenExternal(target);
+        _ = launches.Listen(window);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        launches.Dispose();
         running?.Dispose();
         if (PendingUpdate is { } patch)
         {
