@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+arch=$(uname -m)
+if [[ $arch == arm64 ]]; then
+  sha=4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e
+else
+  arch=x64
+  sha=5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f
+fi
+ver=$(node -p "require('./mac/package.json').version.split('-')[0]")
+out=$(mktemp -d)
+curl --retry 3 -fsSL "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-$arch.zip" -o "$out/runtime.zip"
+echo "$sha  $out/runtime.zip" | shasum -a 256 -c -
+ditto -xk "$out/runtime.zip" "$out"
+mkdir "$out/volume"
+app="$out/volume/Luxi.app"
+mv "$out/Electron.app" "$app"
+res="$app/Contents/Resources"
+mkdir "$res/app"
+cp mac/*.js mac/*.json mac/install.sh "$res/app"
+cp -R Assets/Chrome "$res/app/"
+cp "$out/LICENSE" "$res/app/LICENSE.electron"
+cp "$out/LICENSES.chromium.html" "$res/app/" || test -f "$res/LICENSES.chromium.html"
+mv "$app/Contents/MacOS/Electron" "$app/Contents/MacOS/Luxi"
+plist="$app/Contents/Info.plist"
+setkey(){ plutil -replace "$1" -string "$2" "$plist"; }
+setkey CFBundleIdentifier dev.hsbweb.luxi.beta
+setkey CFBundleName Luxi
+setkey CFBundleDisplayName Luxi
+setkey CFBundleExecutable Luxi
+setkey CFBundleShortVersionString "$ver"
+setkey CFBundleVersion "$ver"
+setkey CFBundleIconFile Luxi.icns
+plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"Web","CFBundleURLSchemes":["http","https"],"CFBundleTypeRole":"Viewer"}]' "$plist"
+mkdir "$out/Luxi.iconset"
+sips -s format png Assets/Luxi.ico --out "$out/icon.png"
+for n in 16 32 128 256 512; do
+  sips -z $n $n "$out/icon.png" --out "$out/Luxi.iconset/icon_${n}x$n.png" >/dev/null
+  sips -z $((n*2)) $((n*2)) "$out/icon.png" --out "$out/Luxi.iconset/icon_${n}x$n@2x.png" >/dev/null
+done
+iconutil -c icns "$out/Luxi.iconset" -o "$res/Luxi.icns"
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+"$app/Contents/MacOS/Luxi" --luxi-smoke
+ln -s /Applications "$out/volume/Applications"
+hdiutil create -fs HFS+ -volname "Luxi Beta" -srcfolder "$out/volume" -format UDZO "Luxi-$arch.dmg"
+hdiutil verify "Luxi-$arch.dmg"

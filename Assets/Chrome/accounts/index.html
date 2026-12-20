@@ -19,7 +19,7 @@
 <form id="login" autocomplete="off">
 <label>Email<input id="email" type="email" autocomplete="username" placeholder="you@example.com" required maxlength="254" autocapitalize="none" spellcheck="false"></label>
 <label>Password<input id="auth" type="password" required minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters"></label>
-<label id="rememberBox" hidden><input id="remember" type="checkbox"> Stay signed in on this Windows account</label>
+<label id="rememberBox" hidden><input id="remember" type="checkbox"> Stay signed in on this device</label>
 <button class="primary" id="submit">Create account</button>
 </form>
 <button id="switch">Already have an account? Sign in</button>
@@ -27,7 +27,12 @@
 </section>
 <div id="home" hidden>
 <div class="row"><small id="who"></small><button id="refresh">Sync now</button></div>
-<nav><button data-tab="vault">Passwords</button><button data-tab="library">History &amp; bookmarks</button></nav>
+<nav><button data-tab="vault">Passwords</button><button data-tab="library">History &amp; bookmarks</button><button data-tab="devices">Devices</button></nav>
+<section id="devices" hidden>
+<div class="row"><h2>Signed-in devices</h2><button id="refreshDevices">Refresh</button></div>
+<p>One entry per session. Times show sign-in or token refresh, not live activity.</p>
+<div id="deviceList" aria-live="polite"></div>
+</section>
 <section id="vault">
 <div class="row"><h2>Passwords</h2><button id="add" class="primary">＋ Add login</button></div>
 <p id="note">Logins saved here sync automatically with end-to-end encryption.</p>

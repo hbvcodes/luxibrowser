@@ -1,0 +1,7 @@
+/* External pages are separate native surfaces and keep their own colors. */
+html.luxi-light {color-scheme:light;background:#fafaf8}
+.luxi-light body {background:#fafaf8}
+.luxi-light #frame,.luxi-light body>dialog,.luxi-light body>div:not(#frame) {filter:invert(1) hue-rotate(180deg)}
+.luxi-light :is(img,video,canvas:not(#silk),[data-site] svg,#reader-view) {filter:invert(1) hue-rotate(180deg)}
+.luxi-light #frame {color-scheme:dark}
+.luxi-light ::selection {background:#d8b16a;color:#08080a}

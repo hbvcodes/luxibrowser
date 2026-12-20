@@ -1,0 +1,27 @@
+name: Luxi macOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, mac-beta]
+    paths: ['mac/**', 'Assets/Chrome/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luxi-${{ matrix.runner }}
+          path: Luxi-*.dmg
+          compression-level: 0
+          retention-days: 3

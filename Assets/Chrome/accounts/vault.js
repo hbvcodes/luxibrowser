@@ -1,10 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const native = location.origin === 'https://accounts.luxi.invalid' && window.chrome?.webview;
+const native = location.protocol === 'file:' ? window.luxiHost : location.origin === 'https://accounts.luxi.invalid' && window.chrome?.webview;
 const pending = new Map();
 let seq = 0;
 if (native) native.addEventListener('message', ({data}) => {
   const job = pending.get(data.id);
+  if (data.type==='theme') { document.documentElement.classList.toggle('light',data.light); return; }
   if (data.type==='login') { offerLogin(); return; }
   pending.delete(data.id);
   if (job) data.failed ? job.reject(new Error()) : job.resolve(data.value);
@@ -134,6 +135,7 @@ async function signOut(revoke=true) {
     try { await request('/auth/v1/logout?scope=local','POST'); } catch { /* clear local state even when offline */ }
   }
   session=localKey=revision=null;
+  $('deviceList').replaceChildren();
   entries=[];historyItems=[];bookmarks=[];
   $('home').hidden=$('logout').hidden=true;
   $('gate').hidden=false;
@@ -223,6 +225,27 @@ function refreshOnReturn(){
 window.addEventListener('focus',refreshOnReturn);
 window.addEventListener('blur',()=>{ if(session) render(); });
 setInterval(refreshOnReturn,60000);
+async function loadDevices() {
+  const list=$('deviceList');
+  list.textContent='Checking sessions…';
+  try {
+    if(session.expires<Date.now()+60000) await renew(session);
+    const rows=await request('/rest/v1/rpc/luxi_devices','POST',{});
+    list.replaceChildren();
+    for(const row of rows) {
+      const item=document.createElement('article');
+      item.append(text('strong',row.platform+(row.current_device?' · This session':'')),
+        text('p','Signed in '+new Date(row.signed_in).toLocaleString()+
+        ' · Last refresh '+new Date(row.last_refresh).toLocaleString()));
+      list.append(item);
+    }
+    if(!rows.length) list.textContent='No sessions found.';
+  } catch(error) {
+    list.textContent='Could not load sessions. Try Refresh.';
+    if(error.code===401) throw error;
+  }
+}
+$('refreshDevices').onclick=()=>run(loadDevices);
 function tab(name) {
   document.querySelectorAll('.field-error').forEach(el=>el.remove());
   $('editor').reset();
@@ -235,6 +258,7 @@ function tab(name) {
   }
   render();
   if (name==='library') renderLibrary();
+  if (name==='devices') run(loadDevices);
 }
 for (const el of document.querySelectorAll('[data-tab]')) el.onclick=()=>tab(el.dataset.tab);
 function render() {
@@ -335,11 +359,12 @@ $('clear').onclick=()=>run(async()=>{
   if(await confirmAction('Clear shared history and bookmarks?', 'This removes the account copy on all devices. Local browser history is unchanged.'))await persist(entries,[],[]);
 });
 $('import').onclick=()=>run(async()=>{
-  if(!await confirmAction('Merge browsing data?', 'These items will stay on this Windows device after you sign out.'))return;
+  if(!await confirmAction('Merge browsing data?', 'These items will stay on this device after you sign out.'))return;
   await device('restore',{history:historyItems,bookmarks});
   status('Merged into Luxi.');
 });
 if(native) run(async()=>{
+  document.documentElement.classList.toggle('light',await device('theme'));
   savedSession=await device('read');
   if(!savedSession){if(savedSession==='')setMode(false);return;}
   setMode(false);

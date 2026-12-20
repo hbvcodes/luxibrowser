@@ -14,6 +14,7 @@ public partial class BrowserWindow
     private const string AccountsAddress = "https://accounts.luxi.invalid/accounts/index.html";
     private const string AccountUrl = "luxi://account";
     private bool offeredAccount;
+    private bool lightTheme;
     private string accountSite = "";
     private bool pendingLogin;
 
@@ -80,6 +81,7 @@ public partial class BrowserWindow
                 {
                     switch (root.GetProperty("op").GetString())
                     {
+                        case "theme": Reply(lightTheme); break;
                         case "read":
                             BrowserStore.WriteAtomic("account-offer.v2", "seen", false);
                             Reply(ReadSession()); break;

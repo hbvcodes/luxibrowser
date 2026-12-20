@@ -262,6 +262,11 @@ public partial class BrowserWindow
             {
                 case "tool-view": CloseChromePanel(notify: false); return;
                 case "home-setting": EditHomeAppearance(value); return;
+                case "theme":
+                    lightTheme = value.GetBoolean();
+                    foreach (var t in tabs)
+                        t.AccountView?.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "theme", light = lightTheme }));
+                    return;
                 case "ready":
                     chromeReady = true;
                     SendChromeAppearance();

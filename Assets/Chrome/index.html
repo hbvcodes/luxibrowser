@@ -297,6 +297,10 @@
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">tune</span>Site controls &amp; media</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
               </button>
+              <button type="button" id="luxi-theme" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
+                <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">contrast</span>Appearance</span>
+                <span id="theme-choice">Dark</span>
+              </button>
               <button type="button" data-panel="settings" class="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between text-[13px] text-ink">
                 <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[17px] text-ink-muted" aria-hidden="true">settings</span>Settings</span>
                 <span class="material-symbols-outlined text-[15px] text-ink-dim" aria-hidden="true">chevron_right</span>
@@ -596,6 +600,8 @@
     <button id="find-next" aria-label="Next match" title="Next (Enter)">↓</button>
     <button id="find-close" aria-label="Close find" title="Close (Esc)">×</button>
   </div>
+  <link rel="stylesheet" href="theme.css">
+  <script src="theme.js"></script>
   <script src="quick-answer.js"></script>
   <script src="silk.js"></script>
   <script src="chrome.js"></script>

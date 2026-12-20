@@ -3,7 +3,7 @@
 const byId = id => document.getElementById(id);
 const show = (element, visible) => element.classList.toggle('hidden', !visible);
 const visible = element => !element.classList.contains('hidden');
-const host = window.chrome.webview;
+const host = window.luxiHost || window.chrome.webview;
 const send = (action, value = null) => host.postMessage({ action, value });
 const address = byId('address-input');
 const search = byId('dial-input');
@@ -197,6 +197,7 @@ function scheduleLayout() {
     const layout = {
       rect: rect(byId('page-slot')), cuts, extensionAnchor: rect(byId('extension-trigger')),
       covered: editorOpen() || visible(palette) || visible(entryModal) || visible(reader) || (visible(panel) && innerWidth < 700)
+        || (!!window.luxiHost && !!document.querySelector('dialog[open]'))
     };
     const serialized = JSON.stringify(layout);
     if (lastLayout !== serialized) {

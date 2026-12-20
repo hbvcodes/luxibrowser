@@ -1,4 +1,8 @@
 @font-face{font-family:Inter;src:url(../fonts/inter.woff2)}
+html.light {background:#fafafa}
+html.light body,html.light dialog {filter:invert(1) hue-rotate(180deg)}
+#deviceList article{padding:16px 0;border-top:1px solid #ffffff22}
+#deviceList p{margin:5px 0;font-size:12px}
 @font-face{font-family:Jakarta;src:url(../fonts/jakarta.woff2)}
 @font-face{font-family:Mono;src:url(../fonts/mono.woff2)}
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#ffffff35 transparent}
