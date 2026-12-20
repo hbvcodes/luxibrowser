@@ -93,13 +93,29 @@ function create(priv=false){
  function attach(t){
    if(t.view||(!web(t.url)&&t.url!==login))return
    const local=t.url===login
-   const v=t.view=new WebContentsView({webPreferences:local?{...trusted,partition:'persist:accounts'}:{sandbox:true,nodeIntegration:false,contextIsolation:true,partition}})
+   const v=t.view=new WebContentsView({webPreferences:local?{...trusted,partition:'persist:accounts'}:{sandbox:true,nodeIntegration:false,contextIsolation:true,partition,preload:path.join(__dirname,'site.js')}})
    const wc=v.webContents
    win.contentView.addChildView(v);v.setVisible(false);hotkeys(wc)
    wc.setWindowOpenHandler(({url})=>{if(web(url))open(url);return {action:'deny'}})
    wc.on('will-navigate',(e,url)=>{if(local||!web(url))e.preventDefault()})
    wc.on('will-redirect',(e,url)=>{if(local||!web(url))e.preventDefault()})
    if(local){wc.loadFile(account);return}
+   wc.on('ipc-message',(event,channel,action)=>{
+     if(priv||channel!=='site-action'||event.senderFrame!==wc.mainFrame||t!==active)return
+     const url=new URL(wc.getURL())
+     if(url.protocol!=='https:')return
+     if(action==='luxi-login-form'){
+       ask('Save a login for '+url.origin+' in Luxi Account?',()=>{
+         site=url.origin;pendingLogin=site
+         const b=open(login)
+         b?.view?.webContents.send('model',{type:'login'})
+       },'',true)
+     }
+     if(action==='luxi-install-listing'&&['chromewebstore.google.com','chrome.google.com'].includes(url.host)){
+       const key=url.pathname.match(/^\/(?:webstore\/)?detail\/(?:[^/]+\/)?([a-p]{32})\/?$/)?.[1]
+       if(key)run('store-import',key)
+     }
+   })
    wc.setAudioMuted(!!t.muted)
    const update=()=>{if(t.view===v){t.title=wc.getTitle()||t.url;render()}}
    wc.on('page-title-updated',()=>setImmediate(update))
@@ -351,14 +367,39 @@ function create(priv=false){
    }
    reply(!wc.isDestroyed()&&web(wc.getURL())&&new URL(wc.getURL()).origin===origin&&db.permissions[key])
  })
+ let pendingLogin='',installing=false
  async function extension(a,k){
    if(priv)return send('toolbar-extensions',{items:[]})
    const api=sites.extensions,all=api.getAllExtensions()
    if(a==='toolbar-extensions')return send('toolbar-extensions',{items:all.map(b=>({id:b.id,name:b.name,enabled:true}))})
    if(a==='store-import'){
+     if(!k)return ask('Chrome Web Store listing or extension ID',input=>{
+       const key=input.trim().match(/^(?:https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/]+\/)?)?([a-p]{32})\/?(?:[?#].*)?$/)?.[1]
+       if(key)run('store-import',key)
+       else panel('Extensions',[],false,'Enter a valid Chrome Web Store listing or ID.')
+     })
+     if(!/^[a-p]{32}$/.test(k)||installing)return
+     if(all.some(b=>b.id===k))return extension('store-manage')
+     installing=true
+     const sender=active.view?.webContents
+     const listing=busy=>{if(sender&&!sender.isDestroyed())sender.send('listing',{type:'luxi-listing',busy,installed:!!api.getExtension(k)})}
+     listing(true)
+     const dir=fs.mkdtempSync(path.join(root,'extension-'))
+     try{
+       await require('node:util').promisify(require('node:child_process').execFile)(path.join(__dirname,'LuxiStore'),[k,process.versions.chrome,dir],{timeout:60000})
+       await load(dir)
+     }finally{
+       installing=false;listing(false)
+       if(!db.addons?.includes(dir))fs.rmSync(dir,{recursive:true,force:true})
+     }
+     return
+   }
+   if(a==='load-folder'){
      const pick=await dialog.showOpenDialog(win,{title:'Select a trusted unpacked extension',properties:['openDirectory']})
-     if(pick.canceled)return
-     const dir=pick.filePaths[0]
+     if(!pick.canceled)await load(pick.filePaths[0])
+     return
+   }
+   async function load(dir){
      const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'))
      const result=await dialog.showMessageBox(win,{message:'Load '+manifest.name+'?',detail:'Only load trusted code. Permissions: '+[...(manifest.permissions||[]),...(manifest.host_permissions||[])].join(', '),buttons:['Cancel','Load'],cancelId:0})
      if(result.response!==1)return
@@ -374,7 +415,7 @@ function create(priv=false){
        w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.loadURL(url.href);return
      }
    }
-   panel('Extensions',[['Load unpacked extension',()=>run('store-import')],...all.map(b=>['Remove '+b.name,()=>{api.removeExtension(b.id);db.addons=db.addons.filter(dir=>dir!==b.path);save();run('toolbar-extensions')}])],false,'Mac preview supports compatible unpacked Chromium extensions only.')
+   panel('Extensions',[['Add from Chrome Web Store',()=>run('store-import')],['Load unpacked extension',()=>extension('load-folder')],...all.map(b=>['Remove '+b.name,()=>{api.removeExtension(b.id);db.addons=db.addons.filter(dir=>dir!==b.path);save();run('toolbar-extensions')}])],false,'Only extensions compatible with Electron APIs will work.')
  }
  for(const dir of db.addons||[])sites.extensions.loadExtension(dir).catch(()=>{})
  function ipc(e,msg){
@@ -391,6 +432,7 @@ function create(priv=false){
        write(vault,safeStorage.encryptString(value));result=true
      }
      if(op==='site')result=site
+     if(op==='login'){result=pendingLogin;pendingLogin=''}
      if(op==='open'&&web(value))open(value)
      if(op==='library'){
        const links=list=>list.map(b=>({Title:b.title,Url:b.url}))

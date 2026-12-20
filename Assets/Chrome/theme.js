@@ -2,6 +2,7 @@
 (()=>{
   const media=matchMedia('(prefers-color-scheme: light)');
   const choices=['Dark','Light','System'];
+  if(window.luxiHost) document.documentElement.classList.add('mac');
   let choice='Dark';
   function apply(){
     const light=choice==='Light'||(choice==='System'&&media.matches);

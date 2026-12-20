@@ -92,6 +92,13 @@ internal static class Program
         if (!isPrivate) await TestAccount();
         await Expect("document.activeElement.id === 'dial-input' && !search.value && state.tabs.length === 1",
             isPrivate ? "Private Speed Dial focus" : "Initial Speed Dial focus");
+        if (!isPrivate)
+        {
+            await Js("byId('luxi-theme').click()");
+            await Task.Delay(300);
+            await Capture("light");
+            await Js("byId('luxi-theme').click();byId('luxi-theme').click()");
+        }
     }
 
     private static async Task TestDefaultBrowser()
@@ -148,6 +155,12 @@ internal static class Program
             catch { Console.WriteLine(await Run("document.getElementById('status')?.textContent")); throw; }
         }
         await Check("!busy && creating && !$('gate').hidden && !$('pin') && $('email').type==='email'", "Simple email signup");
+        await Check("!!$('devices') && !!$('refreshDevices') && $('home').hidden","Device list behind sign-in");
+        await Js("byId('luxi-theme').click()");
+        await Check("document.documentElement.classList.contains('light')","Account light mode");
+        await Expect("document.documentElement.classList.contains('luxi-light')","Browser light mode");
+        await Js("byId('luxi-theme').click();byId('luxi-theme').click()");
+        await Check("!document.documentElement.classList.contains('light')","Account dark mode restored");
         await Run("$('submit').click()");
         await Check("!!document.querySelector('.field-error')","Themed required field");
         if (Environment.GetEnvironmentVariable("LUXI_LIVE_ACCOUNT_TEST") == "1")

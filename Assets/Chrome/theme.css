@@ -1,7 +1,12 @@
 /* External pages are separate native surfaces and keep their own colors. */
 html.luxi-light {color-scheme:light;background:#fafaf8}
-.luxi-light body {background:#fafaf8}
-.luxi-light #frame,.luxi-light body>dialog,.luxi-light body>div:not(#frame) {filter:invert(1) hue-rotate(180deg)}
-.luxi-light :is(img,video,canvas:not(#silk),[data-site] svg,#reader-view) {filter:invert(1) hue-rotate(180deg)}
+.luxi-light body,.luxi-light dialog:modal {filter:invert(1) hue-rotate(180deg)}
+.luxi-light :is(img,video,#capture-canvas,#capture-preview,[data-site] svg,#reader-view) {filter:invert(1) hue-rotate(180deg)}
+.luxi-light body{background-color:#08090c}
+.luxi-light #frame>header {border-color:#ffffff26}
+.luxi-light #dial-form {box-shadow:0 10px 36px #ffffff12,inset 0 1px #0005}
+.luxi-light #dial-grid>.liquid-tile {background:#0c0d11cd;border-color:#ffffff30}
+html.mac header{-webkit-app-region:drag}
+html.mac header :is(button,form,input,a,#tab-strip,[data-menu],.mini-list,div[id$="-menu"]){-webkit-app-region:no-drag}
 .luxi-light #frame {color-scheme:dark}
 .luxi-light ::selection {background:#d8b16a;color:#08080a}

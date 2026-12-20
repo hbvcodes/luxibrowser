@@ -1,6 +1,9 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.9','Light mode','Open the browser menu and select Appearance to cycle between Dark, Light and System. Website colors are unchanged.'],
+    ['0.1.9','Signed-in devices','Open Account → Devices to review your sessions and see when each last refreshed.'],
+    ['0.1.9','Luxi on Mac','Download the Mac preview for Apple Silicon or Intel. Sign in to sync your saved logins and share history and bookmark snapshots.'],
     ['0.1.8','Search every workspace','Press Ctrl+Shift+Space to find a tab by title, address, group or workspace. Use the arrow keys and Enter to switch, or Shift+Delete to close an unpinned tab.'],
     ['0.1.8','Live find','Ctrl+F highlights matches and counts results as you type. Match case or whole words and move through results with Enter and Shift+Enter.'],
     ['0.1.8','Download manager','Search and filter transfers, pause or resume supported downloads, and remove individual records. New downloads can be revealed in Explorer.'],

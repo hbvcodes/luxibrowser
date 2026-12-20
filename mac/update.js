@@ -1,10 +1,10 @@
-const {app,dialog}=require('electron')
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const {execFile,spawn}=require('node:child_process')
 const exec=require('node:util').promisify(execFile)
 const {pipeline}=require('node:stream/promises')
 let busy=false
 module.exports=async function update(win,version,save){
+ const {app,dialog}=require('electron')
  if(busy)return
  busy=true
  try{
@@ -30,13 +30,8 @@ module.exports=async function update(win,version,save){
   const hash=crypto.createHash('sha256')
   await pipeline(res.body,async function*(stream){for await(const bytes of stream){hash.update(bytes);yield bytes}},fs.createWriteStream(image))
   if('sha256:'+hash.digest('hex')!==asset.digest)throw Error('Download verification failed.')
-  await exec('/usr/bin/hdiutil',['attach',image,'-readonly','-nobrowse','-mountpoint',mount])
-  try{await exec('/usr/bin/ditto',[path.join(mount,'Luxi.app'),stage])}
-  finally{await exec('/usr/bin/hdiutil',['detach',mount])}
+  await module.exports.stage(image,mount,stage,latest.tag_name)
   fs.unlinkSync(image)
-  await exec('/usr/bin/codesign',['--verify','--deep','--strict',stage])
-  const pkg=JSON.parse(fs.readFileSync(path.join(stage,'Contents/Resources/app/package.json'),'utf8'))
-  if('v'+pkg.version!==latest.tag_name||pkg.name!=='luxi-browser')throw Error('Wrong application version.')
   save()
   const script=path.join(dir,'install.sh')
   fs.copyFileSync(path.join(__dirname,'install.sh'),script)
@@ -44,4 +39,12 @@ module.exports=async function update(win,version,save){
   await require('node:events').once(job,'spawn')
   job.unref();app.quit()
  }finally{busy=false}
+}
+module.exports.stage=async function(image,mount,stage,tag){
+  await exec('/usr/bin/hdiutil',['attach',image,'-readonly','-nobrowse','-mountpoint',mount])
+  try{await exec('/usr/bin/ditto',[path.join(mount,'Luxi.app'),stage])}
+  finally{await exec('/usr/bin/hdiutil',['detach',mount])}
+  await exec('/usr/bin/codesign',['--verify','--deep','--strict',stage])
+  const pkg=JSON.parse(fs.readFileSync(path.join(stage,'Contents/Resources/app/package.json'),'utf8'))
+  if('v'+pkg.version!==tag||pkg.name!=='luxi-browser')throw Error('Wrong application version.')
 }

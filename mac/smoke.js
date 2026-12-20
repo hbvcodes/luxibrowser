@@ -20,6 +20,28 @@ module.exports=({chrome,app,tabs,run,win})=>{
    assert(await account.executeJavaScript("!!window.luxiHost && !document.getElementById('rememberBox').hidden"))
    run('tab-switcher');await wait(300)
    assert(await js("!!document.querySelector('dialog[open]')"))
+   run('switcher-select',tabs[0].instanceId)
+   const server=require('node:http').createServer((req,res)=>{
+     res.setHeader('Content-Type','text/html')
+     res.end('<title>Luxi Test</title><article>'+('Test content. '.repeat(90))+'</article>')
+   })
+   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+   const url='http://127.0.0.1:'+server.address().port+'/'
+   run('navigate',url);await wait(750)
+   const first=tabs[0]
+   assert.equal(first.view.webContents.getTitle(),'Luxi Test')
+   assert(await first.view.webContents.executeJavaScript('!window.luxiHost && !window.require'))
+   run('bookmark');run('open-input',url+'two');await wait(750)
+   run('split',first.instanceId);await wait(200)
+   assert(first.view.getBounds().width<win.getBounds().width*.6)
+   assert(first.view.getBounds().width>150)
+   run('mute');assert(tabs.at(-1).view.webContents.isAudioMuted())
+   run('find');await wait(250)
+   run('find-query',{text:'content',matchCase:false});await wait(350)
+   assert(await js("document.getElementById('find-bar').innerText.includes('90')"))
+   run('find-close');run('reader');await wait(350)
+   assert(await js("document.getElementById('reader-content').textContent.includes('Test content')"))
+   server.close()
    console.log('Luxi macOS smoke passed',process.arch)
    app.exit(0)
   }catch(e){fail(e)}
