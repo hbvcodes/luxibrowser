@@ -1,5 +1,13 @@
 # Luxi Browser — project guide
 
+## Private test channel · 0.1.10
+
+The private Windows and Mac testers use **Check for updates** after a one-time install of the private build. See [test notes](RELEASE.md) for macOS first launch, network settings, cross-platform preferences and limits. Keep test installers private. The public 0.1.9 downloads below stay on the public feed.
+
+Build an isolated Mac test with `bash mac/build.sh --test`. Distribution builds require `--release`, a Developer ID Application certificate and Apple notarization. The GitHub workflow tests Apple Silicon and Intel separately. [Testing and distribution](TESTING.md)
+
+## Public channel
+
 [Feature directory](#feature-directory) · [Accounts](#accounts-and-default-browser) · [Quick start](#quick-start) · [Extensions](#extensions) · [Source map](#source-map) · [Build](#build-and-install) · [Version history](#version-history)
 
 Luxi Beta 0.1.9 runs on Windows x64 and is available as a macOS preview for Apple Silicon and Intel. Both use the same local HTML interface, icons, fonts and account client. Windows uses WPF and WebView2. macOS uses Electron with isolated Chromium website views. Google is the default search provider.

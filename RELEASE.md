@@ -1,4 +1,14 @@
-# Luxi Beta 0.1.9
+# Luxi Beta 0.1.10 · Private test
+
+Install this build once over 0.1.9. Your next **Check for updates** uses the private tester feed. An older public build cannot discover private releases. Anyone with a copy of this build can fetch subsequent test updates. Only distribute it to invited testers.
+
+- Windows uses **luxibrowsersetup.exe**. Choose **Luxi-arm64.dmg** for Apple Silicon or **Luxi-x64.dmg** for Intel and drag Luxi to Applications.
+- These test images are ad hoc signed. Apple has not notarized them. If you trust the source and macOS says Apple cannot check for malicious software, try opening the app once, then use **System Settings → Privacy & Security → Open Anyway** for Luxi. Keep system protections enabled. See [Apple’s guidance](https://support.apple.com/en-us/102445).
+- **Settings → VPN and proxy** lets you open the desktop VPN setup, check the public IP or supply a trusted browser proxy. Windows needs a restart after changing proxy settings. Use a desktop VPN for device-wide traffic. The Browsec extension cannot establish a verified tunnel through Electron’s limited Chrome APIs.
+- Mac gains startup controls, custom search, wallpaper selection, memory presets, protected tabs, background notification handling, per-site permission reset, extension controls and settings transfer. Export preferences as JSON and import on the other platform. Website permissions, passwords, extension folders and wallpaper files stay local.
+- Live VPN provider connections, Apple Passwords integration and background notification delivery still require testing on a configured Mac. Mac does not support every Chrome extension API or all Windows autofill behavior.
+
+## Included from 0.1.9
 
 - **Appearance** in the browser menu cycles through Dark, Light and System. You can also choose a mode in Settings. Website colors stay independent.
 - **Account → Devices** lists signed-in sessions for your account. See which session is current, when each signed in and when its token last refreshed. Multiple sessions can belong to one device.

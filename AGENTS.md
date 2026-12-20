@@ -1,5 +1,7 @@
 # Luxi development
 
+Keep all new test releases in the private tester repository. Never publish a test installer or updater on the public source repository. See TESTING.md for the tester channel and signed release requirements.
+
 New features and fixes must cover both Windows and macOS. Keep browser UI, copy, theme, account data formats and web integrations shared. Windows host code lives in the root WPF project. The macOS host is under `mac/`. For OS-specific capabilities implement the matching native behavior where supported and document gaps explicitly.
 
 - Run the isolated Windows smoke test, JavaScript checks and the macOS workflow for Apple Silicon and Intel. Add cross-platform regression tests for new behavior.

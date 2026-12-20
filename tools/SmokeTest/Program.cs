@@ -40,8 +40,15 @@ internal static class Program
                     new { Id=Guid.NewGuid(), File="manual.pdf", Started=DateTimeOffset.Now, State="Completed", Bytes=4096, Total=4096, Destination=Path.Combine(Profile,"missing.pdf") },
                     new { Id=Guid.NewGuid(), File="partial.zip", Started=DateTimeOffset.Now, State="Interrupted", Bytes=1234, Total=6000, Destination="" }
                 }));
+                if(Environment.GetEnvironmentVariable("LUXI_TEST_FEED")=="1")
+                {
+                    await TestFeed();
+                    result=0;
+                    return;
+                }
                 await Test();
                 await TestDefaultBrowser();
+                await TestProxy();
                 await TestReceipt("0.0.7", true);
                 await TestReceipt("0.1.0", false);
                 result = 0;
@@ -56,6 +63,59 @@ internal static class Program
         });
         app.Run();
         return result;
+    }
+
+    private static async Task TestFeed()
+    {
+        var type=typeof(BrowserWindow).Assembly.GetType("Luxi.ReleaseUpdates")!;
+        async Task<object?> Run(string method, params object[] args)
+        {
+            var task=(Task)type.GetMethod(method,BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,args)!;
+            await task;
+            return task.GetType().GetProperty("Result")!.GetValue(task);
+        }
+        var update=await Run("Check",new Version(0,1,9,0)) ?? throw new Exception("No tester update");
+        if(await Run("Check",new Version(0,1,10,0))!=null)throw new Exception("Repeat update");
+        var staged=await Run("Download",update,new Progress<int>());
+        Console.WriteLine("PASS private update download "+staged!.GetType().GetProperty("Package")!.GetValue(staged));
+    }
+
+    private static async Task TestProxy()
+    {
+        var parse=typeof(BrowserWindow).GetMethod("ProxyEndpoint",BindingFlags.Static|BindingFlags.NonPublic)!;
+        foreach(var invalid in new[]{"file:///tmp/a","http://example.org:8080","https://host:443/path","https://user:secret@host"})
+            if(parse.Invoke(null,[invalid])!=null)throw new Exception("Unsafe proxy accepted");
+        using var server=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        server.Start();
+        var proxy=(string?)parse.Invoke(null,["http://127.0.0.1:"+((System.Net.IPEndPoint)server.LocalEndpoint).Port]);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var token=timeout.Token;
+        var fixture=Task.Run(async()=>{
+            while(true)
+            {
+                using var client=await server.AcceptTcpClientAsync(token);
+                using var stream=client.GetStream();
+                using var reader=new StreamReader(stream);
+                string? line=await reader.ReadLineAsync(token);
+                while(!string.IsNullOrEmpty(await reader.ReadLineAsync(token))){}
+                var match=line?.Contains("http://luxi-network-test.invalid/fixture")==true;
+                await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nverified"),token);
+                if(match)return;
+            }
+        });
+        var env=await CoreWebView2Environment.CreateAsync(userDataFolder:Path.Combine(Profile,"ProxyTest"),
+            options:new CoreWebView2EnvironmentOptions{AdditionalBrowserArguments="--proxy-server="+proxy});
+        using var view=new WebView2CompositionControl();
+        var host=new Window{Content=view,ShowInTaskbar=false,Left=-12000};
+        host.Show();
+        try
+        {
+            await view.EnsureCoreWebView2Async(env);
+            view.CoreWebView2.Navigate("http://luxi-network-test.invalid/fixture");
+            await fixture;
+            await Until(async()=>await view.CoreWebView2.ExecuteScriptAsync("document.body?.innerText.trim()==='verified'")=="true","WebView2 routed through local proxy");
+        }
+        finally{host.Close();}
     }
 
     private static async Task Until(Func<Task<bool>> predicate, string name)
