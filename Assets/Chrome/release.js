@@ -1,6 +1,8 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.10','Settings across platforms','Export your settings to JSON and import them on the other platform. Wallpapers, passwords and permissions stay local.'],
+    ['0.1.10','Mac controls','Choose wallpaper, manage sleeping tabs, reset site permissions and configure startup and background notifications.'],
     ['0.1.9','Light mode','Open the browser menu and select Appearance to cycle between Dark, Light and System. Website colors are unchanged.'],
     ['0.1.9','Signed-in devices','Open Account → Devices to review your sessions and see when each last refreshed.'],
     ['0.1.9','Luxi on Mac','Download the Mac preview for Apple Silicon or Intel. Sign in to sync your saved logins and share history and bookmark snapshots.'],

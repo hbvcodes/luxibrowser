@@ -45,6 +45,14 @@ module.exports.stage=async function(image,mount,stage,tag){
   try{await exec('/usr/bin/ditto',[path.join(mount,'Luxi.app'),stage])}
   finally{await exec('/usr/bin/hdiutil',['detach',mount])}
   await exec('/usr/bin/codesign',['--verify','--deep','--strict',stage])
+  const teamFile=path.join(__dirname,'team.txt')
+  if(fs.existsSync(teamFile)){
+    const team=fs.readFileSync(teamFile,'utf8').trim()
+    if(!/^[A-Z0-9]{10}$/.test(team))throw Error('Unknown signing team.')
+    const requirement='anchor apple generic and identifier "dev.hsbweb.luxi.beta" and certificate leaf[subject.OU] = "'+team+'"'
+    await exec('/usr/bin/codesign',['--verify','-R='+requirement,stage])
+    await exec('/usr/sbin/spctl',['--assess','--type','execute',stage])
+  }
   const pkg=JSON.parse(fs.readFileSync(path.join(stage,'Contents/Resources/app/package.json'),'utf8'))
   if('v'+pkg.version!==tag||pkg.name!=='luxi-browser')throw Error('Wrong application version.')
 }

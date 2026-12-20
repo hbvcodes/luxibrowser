@@ -41,6 +41,9 @@ setkey CFBundleExecutable Luxi
 setkey CFBundleShortVersionString "$ver"
 setkey CFBundleVersion "$ver"
 setkey CFBundleIconFile Luxi.icns
+setkey NSCameraUsageDescription 'Luxi uses your camera only for sites you allow.'
+setkey NSMicrophoneUsageDescription 'Luxi uses your microphone only for sites you allow.'
+setkey NSLocationUsageDescription 'Luxi shares location with sites you allow.'
 plutil -replace CFBundleURLTypes -json '[{"CFBundleURLName":"Web","CFBundleURLSchemes":["http","https"],"CFBundleTypeRole":"Viewer"}]' "$plist"
 mkdir "$out/Luxi.iconset"
 sips -s format png Assets/Luxi.ico --out "$out/icon.png"
@@ -49,11 +52,21 @@ for n in 16 32 128 256 512; do
   sips -z $((n*2)) $((n*2)) "$out/icon.png" --out "$out/Luxi.iconset/icon_${n}x$n@2x.png" >/dev/null
 done
 iconutil -c icns "$out/Luxi.iconset" -o "$res/Luxi.icns"
-codesign --force --deep --sign - "$app"
+case "${1:-}" in
+  --test) codesign --force --deep --sign - "$app" ;;
+  --release) source mac/sign.sh ;;
+  *) echo 'Specify --test or --release'; exit 1 ;;
+esac
 codesign --verify --deep --strict "$app"
 "$app/Contents/MacOS/Luxi" --luxi-smoke
 ln -s /Applications "$out/volume/Applications"
 hdiutil create -fs HFS+ -volname "Luxi Beta" -srcfolder "$out/volume" -format UDZO "Luxi-$arch.dmg"
 hdiutil verify "Luxi-$arch.dmg"
+if [[ $1 == --release ]]; then
+  codesign --force --timestamp --keychain "$keychain" --sign "$identity" "Luxi-$arch.dmg"
+  notarize "Luxi-$arch.dmg" "Luxi-$arch.dmg"
+  spctl --assess --type open --context context:primary-signature --verbose=4 "Luxi-$arch.dmg"
+fi
 mkdir "$out/test"
 node mac/check-update.js "$out/test" "$PWD/Luxi-$arch.dmg"
+if [[ $1 == --test ]]; then mv "Luxi-$arch.dmg" "TEST-ONLY-$arch.dmg"; fi

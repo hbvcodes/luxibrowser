@@ -21,18 +21,22 @@ function write(file,bytes){
   fs.renameSync(file+'.tmp',file)
 }
 function readSession(){return fs.existsSync(vault)?safeStorage.decryptString(fs.readFileSync(vault)):null}
-function urlFor(input){
+const prefs=require('./preferences')
+function resolveInput(input,searchUrl){
   const raw=input.trim()
   if(internal.includes(raw)||web(raw)) return raw
   if(/^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#]|$)/i.test(raw))return 'https://'+raw
   const aliases={'!yt':'https://www.youtube.com/results?search_query=','!w':'https://en.wikipedia.org/wiki/Special:Search?search=','!gh':'https://github.com/search?q=','!maps':'https://www.google.com/maps/search/','!img':'https://www.google.com/search?tbm=isch&q='}
   const key=raw.split(' ')[0]
-  return (Object.hasOwn(aliases,key)?aliases[key]:'https://www.google.com/search?q=')+encodeURIComponent(Object.hasOwn(aliases,key)?raw.slice(key.length).trim():raw)
+  return Object.hasOwn(aliases,key)?aliases[key]+encodeURIComponent(raw.slice(key.length).trim()):searchUrl.replace('{query}',()=>encodeURIComponent(raw))
 }
 const trusted={sandbox:true,contextIsolation:true,nodeIntegration:false,preload}
-let regular,pendingURL
+let regular,pendingURL,quitting=false
+app.on('before-quit',()=>{quitting=true})
 function create(priv=false){
  const db=!priv&&fs.existsSync(profile)?{...initial(),...JSON.parse(fs.readFileSync(profile))}:initial()
+ let settings=prefs.apply(db,prefs.exportSettings(db))
+ const urlFor=input=>resolveInput(input,settings.SearchUrl)
  const partition=priv?'private-'+id():'persist:sites'
  const sites=session.fromPartition(partition)
  const win=new BrowserWindow({width:1320,height:870,minWidth:745,minHeight:520,frame:false,backgroundColor:'#050507',webPreferences:{...trusted,partition:priv?'chrome-'+id():'persist:ui'}})
@@ -42,7 +46,7 @@ function create(priv=false){
  const send=(type,fields={})=>{if(!chrome.isDestroyed())chrome.send('model',{type,...fields})}
  const lookup=k=>tabs.find(t=>t.instanceId===k)
  const current=()=>tabs.filter(t=>t.workspace===space)
- const describe=t=>({url:t.url,title:t.title,workspace:t.workspace,pinned:t.pinned,group:t.group,muted:t.muted})
+ const describe=t=>({url:t.url,title:t.title,workspace:t.workspace,pinned:t.pinned,group:t.group,muted:t.muted,mode:t.mode,keep:t.keep,zoom:t.zoom,scroll:t.scroll})
  function save(){
    if(priv)return
    db.tabs=tabs.map(describe);db.current=tabs.indexOf(active)
@@ -66,10 +70,10 @@ function create(priv=false){
    const wc=active.view?.webContents,url=active.url
    const data={focusedId:active.instanceId,address:url,focusDial,macSplit:!!other,workspace:space,privateWindow:priv,fullscreen:win.isFullScreen(),
      workspaces:db.workspaces.map((name,index)=>({index,name,count:tabs.filter(t=>t.workspace===name).length})),
-     tabs:current().map(t=>({...describe(t),id:tabs.indexOf(t),instanceId:t.instanceId,active:t===active,playing:t.view?.webContents.isCurrentlyAudible(),loading:t.view?.webContents.isLoading()})),
+     tabs:current().map(t=>({...describe(t),id:tabs.indexOf(t),instanceId:t.instanceId,active:t===active,sleeping:web(t.url)&&!t.view,playing:t.view?.webContents.isCurrentlyAudible(),loading:t.view?.webContents.isLoading()})),
      dialId:url===home?active.instanceId:null,openDials:tabs.filter(t=>t.url===home).map(t=>t.instanceId),dial:db.dial.map((d,index)=>({...d,index,editable:true})),
      speedDial:url===home,downloadsPage:url===downloads,extensionStore:url===extensions,storeImportStatus:'',isWebPage:web(url),
-     sidebar:210,vertical:!!db.vertical,right:db.vertical==='right',columns:4,splitRatio:ratio,google:true,home:db.home,status:active.title,
+     sidebar:settings.SidebarWidth,vertical:!!db.vertical,right:db.vertical==='right',columns:settings.DialColumns,splitRatio:ratio,google:settings.SearchUrl===prefs.google,home:db.dialWallpaper?{...db.home,scene:'wallpaper'}:db.home,status:active.title,
      loading:!!wc?.isLoading(),failed:!!active.failed,zoom:Math.round((wc?.getZoomFactor()||1)*100),bookmarked:db.bookmarks.some(b=>b.url===url),
      back:wc?.navigationHistory.canGoBack(),forward:wc?.navigationHistory.canGoForward()}
    send('state',{data});position()
@@ -117,6 +121,20 @@ function create(priv=false){
      }
    })
    wc.setAudioMuted(!!t.muted)
+   wc.once('did-finish-load',()=>{
+     if(t.zoom)wc.setZoomFactor(t.zoom)
+     if(Number.isFinite(t.scroll)&&t.scroll>0)wc.executeJavaScriptInIsolatedWorld(1810,[{code:'window.scrollTo(0,'+t.scroll+')'}]).catch(()=>{})
+   })
+   wc.on('focus',()=>{
+     if(win.isVisible()&&t===other)send('dismiss-menus')
+     else if(t!==active&&allowsNotifications(t)&&win.isFocused())select(t)
+   })
+   wc.on('dom-ready',()=>{t.dirty=false;t.capturing=false})
+   wc.on('ipc-message',(event,channel,action)=>{
+     if(channel!=='site-state'||event.senderFrame!==wc.mainFrame)return
+     if(action==='dirty')t.dirty=true
+     if(action==='notification-click'&&allowsNotifications(t)){win.show();win.focus();select(t)}
+   })
    const update=()=>{if(t.view===v){t.title=wc.getTitle()||t.url;render()}}
    wc.on('page-title-updated',()=>setImmediate(update))
    wc.on('did-start-loading',()=>{t.failed=false;render()})
@@ -137,14 +155,14 @@ function create(priv=false){
  }
  function select(t){
    if(!t||!tabs.includes(t))return
-   if(active!==t){send('find-hide');other=null}
+   if(active!==t){if(active)active.recent=Date.now();send('find-hide');other=null}
    active=t;t.recent=Date.now();space=t.workspace;attach(t);render(t.url===home)
    if(t.url===home)chrome.focus()
  }
  function open(url=home,background=false,extra={}){
    if(!web(url)&&!internal.includes(url)||priv&&url===login)return
    if(url===login){const found=tabs.find(t=>t.url===login);if(found){select(found);return found}}
-   const t={workspace:space,...extra,instanceId:id(),url,title:extra.title||({[home]:'Speed Dial',[login]:'Account',[downloads]:'Downloads',[extensions]:'Extensions'}[url]||url)}
+   const t={workspace:space,recent:Date.now(),...extra,instanceId:id(),url,title:extra.title||({[home]:'Speed Dial',[login]:'Account',[downloads]:'Downloads',[extensions]:'Extensions'}[url]||url)}
    tabs.push(t)
    if(!background)select(t);else {if(ready)attach(t);render()}
    return t
@@ -182,19 +200,137 @@ function create(priv=false){
    send('switcher-data',{items});send('atlas-data',{generation:atlas,tabs:items,workspaces:db.workspaces,current:active.instanceId,privateWindow:priv})
  }
 
+ function allowsNotifications(tab){
+   return !priv&&tab.view&&web(tab.url)&&db.permissions[new URL(tab.url).origin+' notifications']===true
+ }
+ function protectedTab(t){
+   const wc=t.view?.webContents
+   return !wc||t===active||t===other||!web(t.url)||t.keep||t.pinned||t.mode==='performance'||t.dirty||
+      t.downloading||wc.isLoading()||wc.isCurrentlyAudible()||allowsNotifications(t)||t.capturing
+ }
+ async function unload(t){
+   if(protectedTab(t))return
+   const view=t.view
+   try{
+     const snapshot=await view.webContents.executeJavaScriptInIsolatedWorld(1811,[{
+       code:"({scroll:window.scrollY,media:[...document.querySelectorAll('video,audio')].some(el=>!el.paused||el.srcObject)})"
+     }])
+     if(t.view!==view||protectedTab(t)||snapshot.media)return
+     t.scroll=snapshot.scroll;t.zoom=view.webContents.getZoomFactor()
+     discard(t);render()
+   }catch{}
+ }
+ const sleeper=setInterval(()=>{
+   for(const t of prefs.candidates(tabs,Date.now(),settings,protectedTab))void unload(t)
+ },5000)
+ function setPref(key,value,show){
+   settings=prefs.apply(db,{...prefs.exportSettings(db),[key]:value})
+   if(key==='WallpaperFit')wallpapers()
+   render();show()
+ }
+ const togglePref=(key,title,show)=>[title,()=>setPref(key,!settings[key],show),settings[key]?'On':'Off']
+ function numberPref(key,title,show){
+   const [min,max]=prefs.ranges[key]
+   return [title,()=>ask(title+' ('+min+'–'+max+')',value=>{
+     const n=Number(value)
+     if(Number.isInteger(n)&&n>=min&&n<=max)setPref(key,n,show)
+     else panel('Invalid number',[['Back',show]],false,'Enter an integer from '+min+' to '+max+'.')
+   },String(settings[key])),String(settings[key])]
+ }
+ function memoryPanel(){
+   panel('Memory',[
+     ...[['Low memory',2,45],['Balanced',6,120]].map(([name,cap,seconds])=>[name,()=>{
+       settings.LowMemory=cap===2;settings.LiveCap=cap;settings.IdleSeconds=seconds;render();memoryPanel()
+     },cap+' live tabs · '+seconds+' seconds']),
+     numberPref('LiveCap','Live tab limit',memoryPanel),numberPref('IdleSeconds','Idle seconds',memoryPanel),
+     ...tabs.filter(t=>web(t.url)).map(t=>[t.title,()=>t.view?unload(t):select(t),!t.view?'Sleeping · open':protectedTab(t)?'Protected':'Unload'])
+   ],false,'Active, pinned, playing and protected tabs stay open. Unsaved form edits and downloads prevent automatic sleep.')
+ }
+ function startupPanel(){
+   panel('Startup and search',[
+     togglePref('RestoreSession','Restore previous session',startupPanel),
+     togglePref('RestoreProtected','Reopen protected tabs',startupPanel),
+     togglePref('BackgroundNotifications','Keep open for notifications',startupPanel),
+     ...['Homepage','SearchUrl'].map(key=>[key==='Homepage'?'Homepage':'Search URL with {query}',()=>ask(key,value=>{
+       try{setPref(key,value.trim(),startupPanel)}
+       catch{panel('Invalid address',[['Back',startupPanel]],false,'Use a valid web address. Search requires HTTPS and {query}.')}
+     },settings[key]),settings[key]||'Speed Dial']),
+     ['Use Google',()=>setPref('SearchUrl',prefs.google,startupPanel)]
+   ])
+ }
+ function wallpapers(){
+   const load=key=>{
+     if(priv||!db[key])return ''
+     try{return 'data:image/jpeg;base64,'+fs.readFileSync(path.join(root,key+'.jpg')).toString('base64')}catch{return ''}
+   }
+   send('appearance',{dial:load('dialWallpaper'),frame:load('frameWallpaper'),fit:settings.WallpaperFit})
+ }
+ async function chooseWallpaper(key){
+   const pick=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Images',extensions:['jpg','jpeg','png','webp']}]})
+   if(pick.canceled)return
+   const file=pick.filePaths[0]
+   if(fs.statSync(file).size>25000000)throw Error('Choose an image smaller than 25 MB.')
+   let image=nativeImage.createFromPath(file)
+   if(image.isEmpty())throw Error('Could not decode this image.')
+   if(image.getSize().width>2560)image=image.resize({width:2560})
+   write(path.join(root,key+'.jpg'),image.toJPEG(90));db[key]=true
+   render();wallpapers();appearancePanel()
+ }
+ function appearancePanel(){
+   const rows=[numberPref('SidebarWidth','Sidebar width',appearancePanel),numberPref('DialColumns','Speed Dial columns',appearancePanel)]
+   if(!priv)for(const [key,title] of [['dialWallpaper','Speed Dial'],['frameWallpaper','Browser frame']]){
+     rows.push([title+' wallpaper',()=>chooseWallpaper(key),'Choose image'])
+     if(db[key])rows.push(['Remove '+title+' wallpaper',()=>{
+       db[key]=false;fs.rmSync(path.join(root,key+'.jpg'),{force:true});render();wallpapers();appearancePanel()
+     }])
+   }
+   for(const mode of prefs.choices.WallpaperFit)rows.push([mode,()=>setPref('WallpaperFit',mode,appearancePanel),settings.WallpaperFit===mode?'Selected':'Wallpaper sizing'])
+   panel('Appearance',rows)
+ }
+ async function importSettings(){
+   const pick=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Luxi settings',extensions:['json']}]})
+   if(pick.canceled)return
+   const file=pick.filePaths[0]
+   if(fs.statSync(file).size>65536)throw Error('Settings file is too large.')
+   const next=prefs.parse(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')))
+   ask('Import settings? Search address: '+next.SearchUrl+' · Home: '+(next.Homepage||'Speed Dial'),()=>{
+     settings=prefs.apply(db,next);render();wallpapers();showPanel('settings')
+   },'',true)
+ }
+ async function exportSettings(){
+   const target=await dialog.showSaveDialog(win,{defaultPath:'Luxi-settings.json'})
+   if(!target.canceled)fs.writeFileSync(target.filePath,JSON.stringify(prefs.exportSettings(db),null,2))
+ }
+ function siteControls(){
+   if(!web(active.url))return []
+   const origin=new URL(active.url).origin
+   const permissions=Object.keys(db.permissions).filter(key=>key.startsWith(origin+' '))
+   return permissions.map(key=>[key.slice(origin.length+1),()=>{delete db.permissions[key];save();showPanel('site-controls')},(db.permissions[key]?'Allowed':'Blocked')+' · Reset'])
+ }
  function showPanel(key){
-   if(key==='account'||key==='credentials'){if(web(active.url))site=new URL(active.url).origin;return open(login)}
+   if(key==='credentials'&&!priv)return panel('Passwords and passkeys',[
+     ['Saved logins',()=>showPanel('account'),'Luxi Account'],
+     ['Open Apple Passwords',()=>shell.openPath('/System/Applications/Passwords.app').then(error=>{if(error)panel('Passwords',[],false,'Open Passwords in macOS System Settings.')}) ,'Manage passkeys on macOS']
+   ])
+   if(key==='account'){if(web(active.url))site=new URL(active.url).origin;return open(login)}
    if(key==='downloads')return open(downloads)
    if(['bookmarks','history','reading'].includes(key))return library(key)
    if(key==='updates')return run('updates')
    if(key==='workspaces')return panel('Workspaces',[['New workspace',()=>run('new-workspace')],...db.workspaces.map((name,index)=>[name,()=>run('workspace',index)])])
-   if(key==='performance')return panel('Performance',tabs.filter(t=>t!==active&&t!==other&&t.view&&web(t.url)).map(t=>[t.title,()=>{discard(t);render()},'Unload tab']))
+   if(key==='performance')return memoryPanel()
    if(key==='site-controls')return panel('Site controls',[
-     ['Mute or unmute',()=>toggle(active)],['Reset permissions',()=>{db.permissions={};save()}],
+     ['Mute or unmute',()=>toggle(active)],
+     ...tabs.filter(t=>t.view?.webContents.isCurrentlyAudible()).map(t=>[t.title,()=>select(t),'Playing audio']),
+     ['Picture in picture',()=>{if(web(active.url))return active.view.webContents.executeJavaScriptInIsolatedWorld(1810,[{code:"document.querySelector('video')?.requestPictureInPicture().then(()=>true)"}],true)}],
+     ...siteControls(),['Reset all permissions',()=>{db.permissions={};save()}],
      ['Clear website data',()=>ask('Clear website cookies and storage?',()=>sites.clearStorageData(),'',true)]])
    const rows=[['Account',()=>showPanel('account')],['Check for updates',()=>run('updates'),version],
      ...['Light','Dark','System'].map(mode=>[mode+' mode',()=>send('theme-choice',{mode}),'Browser appearance']),
      ['Tabs',()=>{db.vertical=({left:'right',right:''})[db.vertical]??'left';render()},db.vertical||'Top'],
+     ['Appearance and wallpaper',()=>appearancePanel()],
+     ['Memory and sleeping tabs',()=>memoryPanel()],
+     ['Startup and search',()=>startupPanel()],
+     ...(!priv?[['Import settings',()=>importSettings()],['Export settings',()=>exportSettings()]]:[]),
      ['Customize Speed Dial',()=>{open();send('tool',{key:'customize',payload:{...db.home,home:db.home}})}],
      ['Save session snapshot',()=>ask('Snapshot name',name=>{db.snapshots.unshift({name,tabs:tabs.map(describe)});save()},new Date().toLocaleDateString())],
      ...db.snapshots.map(s=>[s.name,()=>{for(const t of s.tabs)open(t.url,true,t);render()},'Restore snapshot']),
@@ -206,7 +342,7 @@ function create(priv=false){
    const t=active,wc=t?.view?.webContents
    switch(a){
     case 'theme':light=v;for(const b of tabs)if(b.url===login)b.view?.webContents.send('model',{type:'theme',light});return
-    case 'ready':ready=true;render(t.url===home);if(!priv&&db.version!==version){
+    case 'ready':ready=true;wallpapers();render(t.url===home);if(!priv&&db.version!==version){
       if(db.version)send('receipt',{version,beta:true,success:true,previous:db.version})
       db.version=version;save()
     }return
@@ -224,12 +360,12 @@ function create(priv=false){
     case 'mute':return toggle(t)
     case 'navigate':case 'dial-navigate':return navigate(v)
     case 'open-input':case 'dial-background':return open(urlFor(v),a==='dial-background')
-    case 'home':return navigate(home)
+    case 'home':return navigate(settings.Homepage||home)
     case 'address':chrome.focus();return send('focus-address')
     case 'back':return wc?.navigationHistory.goBack()
     case 'forward':return wc?.navigationHistory.goForward()
     case 'reload':case 'restore':return !wc?select(t):wc.isLoading()?wc.stop():wc.reload()
-    case 'zoom-in':case 'zoom-out':case 'zoom-reset':if(wc)wc.setZoomFactor(a==='zoom-reset'?1:Math.min(3,Math.max(.3,wc.getZoomFactor()+(a==='zoom-in'?.1:-.1))));break
+    case 'zoom-in':case 'zoom-out':case 'zoom-reset':if(wc)wc.setZoomFactor(t.zoom=a==='zoom-reset'?1:Math.min(3,Math.max(.3,wc.getZoomFactor()+(a==='zoom-in'?.1:-.1))));break
     case 'suggest':return send('suggestions',{ticket:v.ticket,items:[...db.bookmarks,...db.history].filter(b=>(b.title+b.url).toLowerCase().includes(v.query.toLowerCase())).slice(0,8)})
     case 'move-tab':case 'move-dial':{
       const list=a==='move-tab'?tabs:db.dial
@@ -266,6 +402,8 @@ function create(priv=false){
       menus=b?[
         ['Duplicate',()=>open(b.url)],['Copy address',()=>clipboard.writeText(b.url)],['Mute or unmute',()=>toggle(b)],
         [b.pinned?'Unpin':'Pin',()=>{b.pinned=!b.pinned;tabs.splice(tabs.indexOf(b),1);b.pinned?tabs.unshift(b):tabs.push(b);render()}],
+        [b.keep?'Allow tab sleep':'Keep running in background',()=>{b.keep=!b.keep;render()}],
+        ...['default','saver','performance'].map(mode=>['Resource mode · '+mode,()=>{b.mode=mode;render()},(b.mode||'default')===mode?'✓':'']),
         ['Group',()=>ask('Group name',s=>{b.group=s;render()},b.group||'')],
         ['Open in Split View',()=>run('split',b.instanceId)],['Close others',()=>current().filter(x=>x!==b&&!x.pinned).forEach(close)],
         ...db.workspaces.filter(s=>s!==space).map(s=>['Move to '+s,()=>{b.workspace=s;select(b)}]),['Close',()=>close(b)]
@@ -363,18 +501,20 @@ function create(priv=false){
  function run(a,v){dispatch(a,v).catch(err=>{console.error(a,err.message);if(!win.isDestroyed())panel('Luxi',[],false,'Could not complete this action. '+err.message)})}
 
  function transfers(){send('downloads',{items:db.downloads});save()}
- function download(_,item){
+ function download(_,item,source){
+   const tab=tabs.find(t=>t.view?.webContents===source)
+   if(tab)tab.downloading=(tab.downloading||0)+1
    const b={id:id(),file:item.getFilename(),date:new Date().toLocaleString(),running:true,bytes:0}
    db.downloads.unshift(b);jobs.set(b.id,item)
    item.on('updated',()=>{Object.assign(b,{bytes:item.getReceivedBytes(),total:item.getTotalBytes(),paused:item.isPaused()});transfers()})
-   item.once('done',(_,state)=>{Object.assign(b,{running:false,paused:false,complete:state==='completed',path:item.getSavePath(),reveal:state==='completed',bytes:item.getReceivedBytes()});jobs.delete(b.id);transfers()})
+   item.once('done',(_,state)=>{if(tab)tab.downloading--;Object.assign(b,{running:false,paused:false,complete:state==='completed',path:item.getSavePath(),reveal:state==='completed',bytes:item.getReceivedBytes()});jobs.delete(b.id);transfers()})
    transfers()
  }
  sites.on('will-download',download)
  for(const b of db.downloads)b.running=false
  sites.setPermissionCheckHandler((wc,p,origin)=>{try{return !!db.permissions[new URL(origin).origin+' '+p]}catch{return false}})
  sites.setPermissionRequestHandler(async(wc,p,reply,details)=>{
-   if(!wc||!web(wc.getURL())||wc!==active?.view?.webContents||!['notifications','geolocation','media','fullscreen','clipboard-read','pointerLock'].includes(p))return reply(false)
+   if((priv&&p==='notifications')||!wc||!web(wc.getURL())||wc!==active?.view?.webContents||!['notifications','geolocation','media','fullscreen','clipboard-read','pointerLock'].includes(p))return reply(false)
    const origin=new URL(wc.getURL()).origin
    if(details.isMainFrame===false||!origin.startsWith('https:'))return reply(false)
    const key=origin+' '+p
@@ -382,7 +522,12 @@ function create(priv=false){
      const result=await dialog.showMessageBox(win,{message:origin+' requests '+p,buttons:['Block','Allow'],cancelId:0})
      db.permissions[key]=result.response===1;save()
    }
-   reply(!wc.isDestroyed()&&web(wc.getURL())&&new URL(wc.getURL()).origin===origin&&db.permissions[key])
+   const granted=!wc.isDestroyed()&&web(wc.getURL())&&new URL(wc.getURL()).origin===origin&&db.permissions[key]
+   if(granted&&p==='media'){
+     const tab=tabs.find(b=>b.view?.webContents===wc)
+     if(tab)tab.capturing=true
+   }
+   reply(!!granted)
  })
  let pendingLogin='',installing=false
  async function extension(a,k){
@@ -472,13 +617,24 @@ function create(priv=false){
  chrome.on('will-navigate',e=>e.preventDefault())
  hotkeys(chrome)
  win.on('enter-full-screen',()=>render());win.on('leave-full-screen',()=>render())
+ win.on('close',e=>{
+   if(!quitting&&!priv&&settings.BackgroundNotifications&&tabs.some(allowsNotifications)){
+     e.preventDefault();save();win.hide()
+   }
+ })
  win.on('closed',()=>{
+   clearInterval(sleeper)
    clearTimeout(timer);save();ipcMain.off('luxi',ipc);sites.off('will-download',download)
    for(const b of tabs)b.view?.webContents.close()
    if(!priv)regular=null
  })
- for(const b of db.tabs||[])open(b.url,true,b)
- if(tabs.length)select(tabs[db.current]||tabs[0]);else open()
+ for(const b of db.tabs||[]){
+   if(settings.RestoreSession||settings.RestoreProtected&&(b.keep||b.pinned)){
+     const t=open(b.url,true,b)
+     if(settings.RestoreProtected&&(t?.keep||t?.pinned))attach(t)
+   }
+ }
+ if(tabs.length)select(tabs[db.current]||tabs[0]);else open(settings.Homepage||home)
  chrome.loadFile(ui)
  if(!priv)regular=url=>{win.show();win.focus();if(web(url))open(url)}
  if(smoke)require('./smoke')({chrome,run,app,tabs,win})

@@ -11,8 +11,14 @@ module.exports=({chrome,app,tabs,run,win})=>{
  chrome.on('console-message',(_,details)=>{if(details.level==='error')fail(details.message)})
  chrome.once('did-finish-load',async()=>{
   try {
-   await wait(900)
-   assert.equal(await js('state.speedDial'),true)
+   await until(()=>js('!!state?.speedDial'),'Speed Dial')
+   run('panel','settings')
+   await until(()=>js("byId('panel-results')?.innerText.includes('Export settings')"),'settings')
+   await js("Array.from(byId('panel-results').querySelectorAll('button')).find(b=>b.innerText.includes('Startup and search')).click()")
+   await until(()=>js("byId('panel-results')?.innerText.includes('Keep open for notifications')"),'notification setting')
+   run('panel','performance')
+   await until(()=>js("byId('panel-results')?.innerText.includes('Idle seconds')"),'memory controls')
+   await js("hidePanel(true)")
    run('new');await wait(300)
    assert.equal(await js('state.tabs.length'),2)
    await js("document.getElementById('luxi-theme').click()")
@@ -21,7 +27,7 @@ module.exports=({chrome,app,tabs,run,win})=>{
    assert(await js('state.downloadsPage'))
    run('panel','account');await wait(900)
    const account=tabs.at(-1).view.webContents
-   assert(await account.executeJavaScript("!!window.luxiHost && !document.getElementById('rememberBox').hidden"))
+   await until(()=>account.executeJavaScript("!!window.luxiHost && !!document.getElementById('rememberBox') && !document.getElementById('rememberBox').hidden"),'account bridge')
    run('tab-switcher');await wait(300)
    assert(await js("!!document.querySelector('dialog[open]')"))
    run('switcher-select',tabs[0].instanceId)

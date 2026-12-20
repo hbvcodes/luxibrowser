@@ -1,6 +1,11 @@
 name: Luxi macOS
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Sign, notarize and verify the release with Apple
+        type: boolean
+        default: false
   push:
     branches: [main, mac-beta]
     paths: ['mac/**', 'Assets/Chrome/**', 'ChromeStorePackage.cs', 'PageIntegration.js', '.github/workflows/mac.yml']
@@ -13,7 +18,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +26,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - run: bash mac/build.sh
+      - run: bash mac/build.sh --test
+        if: ${{ !inputs.release }}
+      - run: bash mac/build.sh --release
+        if: ${{ inputs.release && github.ref == 'refs/heads/main' }}
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
       - uses: actions/upload-artifact@v4
+        if: ${{ inputs.release && github.ref == 'refs/heads/main' }}
         with:
+          if-no-files-found: error
           name: Luxi-${{ matrix.runner }}
           path: Luxi-*.dmg
           compression-level: 0
