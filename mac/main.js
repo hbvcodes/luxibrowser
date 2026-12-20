@@ -64,7 +64,7 @@ function create(priv=false){
  function render(focusDial=false){
    if(!active||!ready||win.isDestroyed())return
    const wc=active.view?.webContents,url=active.url
-   const data={focusedId:active.instanceId,address:url,focusDial,workspace:space,privateWindow:priv,fullscreen:win.isFullScreen(),
+   const data={focusedId:active.instanceId,address:url,focusDial,macSplit:!!other,workspace:space,privateWindow:priv,fullscreen:win.isFullScreen(),
      workspaces:db.workspaces.map((name,index)=>({index,name,count:tabs.filter(t=>t.workspace===name).length})),
      tabs:current().map(t=>({...describe(t),id:tabs.indexOf(t),instanceId:t.instanceId,active:t===active,playing:t.view?.webContents.isCurrentlyAudible(),loading:t.view?.webContents.isLoading()})),
      dialId:url===home?active.instanceId:null,openDials:tabs.filter(t=>t.url===home).map(t=>t.instanceId),dial:db.dial.map((d,index)=>({...d,index,editable:true})),
@@ -126,7 +126,7 @@ function create(priv=false){
    })
    for(const event of ['did-navigate','did-navigate-in-page'])wc.on(event,(_,url,main)=>{if(main!==false&&web(url)){t.url=url;render()}})
    wc.on('audio-state-changed',()=>render())
-   wc.on('found-in-page',(_,r)=>{if(t===active)send('find-result',{count:r.matches,index:r.activeMatchOrdinal})})
+   wc.on('found-in-page',(_,r)=>{if(t===active&&!search.whole)send('find-result',{count:r.matches,index:r.activeMatchOrdinal})})
    wc.on('render-process-gone',()=>{if(t.view===v){discard(t);t.failed=true;render()}})
    wc.on('context-menu',(_,p)=>{
      const template=[{role:'copy'},{role:'paste'},{role:'selectAll'}]
@@ -193,7 +193,7 @@ function create(priv=false){
      ['Mute or unmute',()=>toggle(active)],['Reset permissions',()=>{db.permissions={};save()}],
      ['Clear website data',()=>ask('Clear website cookies and storage?',()=>sites.clearStorageData(),'',true)]])
    const rows=[['Account',()=>showPanel('account')],['Check for updates',()=>run('updates'),version],
-     ['Appearance',()=>chrome.executeJavaScript("document.getElementById('luxi-theme').click()"),'Dark / Light / System'],
+     ...['Light','Dark','System'].map(mode=>[mode+' mode',()=>send('theme-choice',{mode}),'Browser appearance']),
      ['Tabs',()=>{db.vertical=({left:'right',right:''})[db.vertical]??'left';render()},db.vertical||'Top'],
      ['Customize Speed Dial',()=>{open();send('tool',{key:'customize',payload:{...db.home,home:db.home}})}],
      ['Save session snapshot',()=>ask('Snapshot name',name=>{db.snapshots.unshift({name,tabs:tabs.map(describe)});save()},new Date().toLocaleDateString())],
@@ -274,6 +274,10 @@ function create(priv=false){
       return send('tab-menu',{generation:v.generation,items:menus.map(([title],index)=>({title,index,children:[]}))})
     }
     case 'run-menu':if(v.generation===menus.generation)return menus[v.index]?.[1]();return
+    case 'resize-split':
+      if(v===0)other=null
+      else if(Number.isFinite(v))ratio=Math.max(.2,Math.min(.8,v))
+      break
     case 'split':{
       if(other&&!v){active=other;other=t;break}
       const candidates=current().filter(b=>b!==t&&web(b.url))
@@ -297,10 +301,23 @@ function create(priv=false){
       select(active);tabList()
     }return
     case 'find':if(wc&&web(t.url)){chrome.focus();send('find-show')}return
-    case 'find-close':send('find-hide');return wc?.stopFindInPage('clearSelection')
+    case 'find-close':
+      send('find-hide')
+      if(search.whole&&wc&&web(t.url))await require('./find')(wc,'clear',{})
+      search=''
+      return wc?.stopFindInPage('clearSelection')
     case 'find-query':case 'find-next':case 'find-prev':
       if(!wc||!web(t.url))return
-      if(a==='find-query')search=v
+      if(a==='find-query'){
+        if(search.whole&&!v.whole)await require('./find')(wc,'clear',{})
+        search=v
+      }
+      if(search.whole){
+        wc.stopFindInPage('clearSelection')
+        const result=await require('./find')(wc,a,search)
+        if(active===t)send('find-result',result)
+        return
+      }
       if(search.text)wc.findInPage(search.text,{matchCase:search.matchCase,forward:a!=='find-prev',findNext:a==='find-query'})
       else wc.stopFindInPage('clearSelection')
       return

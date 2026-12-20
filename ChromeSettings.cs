@@ -62,6 +62,8 @@ public partial class BrowserWindow
         switch (section)
         {
             case "Appearance & Liquid Glass":
+                foreach (var mode in new[] { "Light", "Dark", "System" })
+                    rows.Add(new(mode + " mode", "Browser appearance", () => SendChrome(new { type = "theme-choice", mode })));
                 rows.Add(new("Customize Speed Dial", "Scenes, colour and clock", () => ShowDockTool("customize")));
                 Toggle("Vertical tabs", preferences.VerticalTabs, value => preferences.VerticalTabs = value, true);
                 Toggle("Vertical tabs on the right", preferences.SidebarRight, value => preferences.SidebarRight = value, true);
