@@ -37,7 +37,7 @@ module.exports=({chrome,app,tabs,run,win})=>{
    assert(first.view.getBounds().width>150)
    run('mute');assert(tabs.at(-1).view.webContents.isAudioMuted())
    run('find');await wait(250)
-   run('find-query',{text:'content',matchCase:false});await wait(350)
+   await js("byId('find-text').value='content';byId('find-text').dispatchEvent(new Event('input'))");await wait(600)
    assert(await js("document.getElementById('find-bar').innerText.includes('90')"))
    run('find-close');run('reader');await wait(350)
    assert(await js("document.getElementById('reader-content').textContent.includes('Test content')"))

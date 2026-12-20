@@ -66,7 +66,7 @@ function create(priv=false){
    const wc=active.view?.webContents,url=active.url
    const data={focusedId:active.instanceId,address:url,focusDial,workspace:space,privateWindow:priv,fullscreen:win.isFullScreen(),
      workspaces:db.workspaces.map((name,index)=>({index,name,count:tabs.filter(t=>t.workspace===name).length})),
-     tabs:current().map(t=>({...describe(t),id:tabs.indexOf(t),instanceId:t.instanceId,active:t===active,audible:t.view?.webContents.isCurrentlyAudible(),loading:t.view?.webContents.isLoading()})),
+     tabs:current().map(t=>({...describe(t),id:tabs.indexOf(t),instanceId:t.instanceId,active:t===active,playing:t.view?.webContents.isCurrentlyAudible(),loading:t.view?.webContents.isLoading()})),
      dialId:url===home?active.instanceId:null,openDials:tabs.filter(t=>t.url===home).map(t=>t.instanceId),dial:db.dial.map((d,index)=>({...d,index,editable:true})),
      speedDial:url===home,downloadsPage:url===downloads,extensionStore:url===extensions,storeImportStatus:'',isWebPage:web(url),
      sidebar:210,vertical:!!db.vertical,right:db.vertical==='right',columns:4,splitRatio:ratio,google:true,home:db.home,status:active.title,
@@ -138,7 +138,7 @@ function create(priv=false){
  function select(t){
    if(!t||!tabs.includes(t))return
    if(active!==t){send('find-hide');other=null}
-   active=t;space=t.workspace;attach(t);render(t.url===home)
+   active=t;t.recent=Date.now();space=t.workspace;attach(t);render(t.url===home)
    if(t.url===home)chrome.focus()
  }
  function open(url=home,background=false,extra={}){
@@ -146,7 +146,7 @@ function create(priv=false){
    if(url===login){const found=tabs.find(t=>t.url===login);if(found){select(found);return found}}
    const t={workspace:space,...extra,instanceId:id(),url,title:extra.title||({[home]:'Speed Dial',[login]:'Account',[downloads]:'Downloads',[extensions]:'Extensions'}[url]||url)}
    tabs.push(t)
-   if(!background)select(t);else render()
+   if(!background)select(t);else {if(ready)attach(t);render()}
    return t
  }
  function navigate(input){
@@ -178,7 +178,7 @@ function create(priv=false){
  }
  function toggle(t){if(t){t.muted=!t.muted;t.view?.webContents.setAudioMuted(t.muted);render()}}
  function tabList(){
-   const items=tabs.map(t=>({...describe(t),id:t.instanceId,address:t.url,current:t===active,canCompare:t!==active&&web(t.url)&&web(active.url)}))
+   const items=tabs.map(t=>({...describe(t),id:t.instanceId,recent:t.recent||0,address:t.url,current:t===active,canCompare:t!==active&&t.workspace===space&&web(t.url)&&web(active.url)}))
    send('switcher-data',{items});send('atlas-data',{generation:atlas,tabs:items,workspaces:db.workspaces,current:active.instanceId,privateWindow:priv})
  }
 
