@@ -19,6 +19,11 @@ mv "$out/Electron.app" "$app"
 res="$app/Contents/Resources"
 mkdir "$res/app"
 cp mac/*.js mac/*.json mac/install.sh "$res/app"
+if [[ -n ${LUXI_TEST_ACCESS:-} && $1 == --test ]]; then
+  [[ $LUXI_TEST_ACCESS =~ ^[a-fA-F0-9]{64}$ ]]
+  printf '%s' "$LUXI_TEST_ACCESS" > "$res/app/tester.key"
+  unset LUXI_TEST_ACCESS
+fi
 {
   cat mac/site.js
   echo "document.addEventListener('DOMContentLoaded',()=>{"

@@ -31,7 +31,8 @@ function resolveInput(input,searchUrl){
   return Object.hasOwn(aliases,key)?aliases[key]+encodeURIComponent(raw.slice(key.length).trim()):searchUrl.replace('{query}',()=>encodeURIComponent(raw))
 }
 const trusted={sandbox:true,contextIsolation:true,nodeIntegration:false,preload}
-let regular,pendingURL,quitting=false
+let regular,pendingURL,quitting=false,route=''
+const network=require('./network')
 app.on('before-quit',()=>{quitting=true})
 function create(priv=false){
  const db=!priv&&fs.existsSync(profile)?{...initial(),...JSON.parse(fs.readFileSync(profile))}:initial()
@@ -39,6 +40,8 @@ function create(priv=false){
  const urlFor=input=>resolveInput(input,settings.SearchUrl)
  const partition=priv?'private-'+id():'persist:sites'
  const sites=session.fromPartition(partition)
+ if(!priv)route=db.route||''
+ const routing=network.configure(sites,route)
  const win=new BrowserWindow({width:1320,height:870,minWidth:745,minHeight:520,frame:false,backgroundColor:'#050507',webPreferences:{...trusted,partition:priv?'chrome-'+id():'persist:ui'}})
  const chrome=win.webContents
  const tabs=[],closed=[],jobs=new Map()
@@ -151,7 +154,7 @@ function create(priv=false){
      if(web(p.linkURL))template.unshift({label:'Open in new tab',click:()=>open(p.linkURL)},{label:'Compare side by side',click:()=>{other=open(p.linkURL,true);attach(other);render()}},{label:'Copy link',click:()=>clipboard.writeText(p.linkURL)})
      Menu.buildFromTemplate(template).popup({window:win})
    })
-   wc.loadURL(t.url).catch(err=>{if(err.code!=='ERR_ABORTED'&&t.view===v){t.failed=true;render()}})
+   routing.then(()=>{if(t.view===v)return wc.loadURL(t.url)}).catch(err=>{if(err.code!=='ERR_ABORTED'&&t.view===v){t.failed=true;render()}})
  }
  function select(t){
    if(!t||!tabs.includes(t))return
@@ -184,7 +187,7 @@ function create(priv=false){
  function panel(title,rows,palette=false,help=''){
    actions=rows
    chrome.focus()
-   send('panel',{data:{title,palette,help,generation:++generation,rows:rows.map(([title,,detail=''],index)=>({title,index,detail}))}})
+   send('panel',{data:{title,palette,help,generation:++generation,rows:rows.map(([title,,detail='',options],index)=>({title,index,detail,options:!!options}))}})
  }
  function ask(title,fn,initial='',confirmOnly=false){
    if(prompt)return
@@ -192,7 +195,17 @@ function create(priv=false){
  }
  function library(key){
    const list=db[key]
-   panel(key[0].toUpperCase()+key.slice(1),[['Clear '+key,()=>ask('Clear '+key+'?',()=>{db[key]=[];render()},'',true)],...list.map(b=>[b.title,()=>open(b.url),b.url])])
+   panel(key[0].toUpperCase()+key.slice(1),[['Clear '+key,()=>ask('Clear '+key+'?',()=>{db[key]=[];render()},'',true)],...list.map(b=>[b.title,()=>open(b.url),b.read?'Read · '+b.url:b.url,()=>{
+     const remove=()=>{db[key]=db[key].filter(entry=>entry.url!==b.url);render();library(key)}
+     panel(b.title,[
+       ['Open in new tab',()=>open(b.url)],
+       ...(web(active.url)?[['Compare in Split View',()=>{other=open(b.url,true);render()}]]:[]),
+       ['Copy link',()=>clipboard.writeText(b.url)],
+       ...(key==='history'?[]:[['Rename',()=>ask('Title',title=>{if(title.trim())b.title=title.trim();render();library(key)},b.title)]]),
+       ...(key==='reading'?[[b.read?'Mark unread':'Mark read',()=>{b.read=!b.read;save();library(key)}]]:[]),
+       ['Remove from '+key,remove]
+     ],false,b.url)
+   }])])
  }
  function toggle(t){if(t){t.muted=!t.muted;t.view?.webContents.setAudioMuted(t.muted);render()}}
  function tabList(){
@@ -307,6 +320,24 @@ function create(priv=false){
    const permissions=Object.keys(db.permissions).filter(key=>key.startsWith(origin+' '))
    return permissions.map(key=>[key.slice(origin.length+1),()=>{delete db.permissions[key];save();showPanel('site-controls')},(db.permissions[key]?'Allowed':'Blocked')+' · Reset'])
  }
+ function networkPanel(note){
+   if(priv)return
+   panel('VPN and proxy',[
+     ['Open Browsec',async()=>{
+       const target=['/Applications/Browsec.app','/Applications/Browsec VPN.app'].find(p=>fs.existsSync(p))
+       if(!target)return open('https://browsec.com/en/vpn-mac')
+       const error=await shell.openPath(target)
+       if(error)throw Error(error)
+     },'Mac desktop client'],
+     ['Check public IP and location',()=>open('https://browsec.com/en/what-is-my-ip'),'Browsec'],
+     ['Set browser proxy',()=>ask('Trusted HTTPS, SOCKS5 or local HTTP endpoint',async value=>{
+       const proxy=network.endpoint(value.trim())
+       await network.configure(sites,proxy)
+       db.route=route=proxy;save();networkPanel('Proxy configured. Check your public IP. Reopen private windows to apply.')
+     },route)],
+     ['Use system routing',async()=>{await network.configure(sites,'');db.route=route='';save();networkPanel()}]
+   ],false,note||(route?'Browser proxy configured. ':'System routing. ')+'Use the desktop VPN for device-wide routing. The Browsec extension requires Chrome APIs unavailable in this host. A browser proxy only routes website requests.')
+ }
  function showPanel(key){
    if(key==='credentials'&&!priv)return panel('Passwords and passkeys',[
      ['Saved logins',()=>showPanel('account'),'Luxi Account'],
@@ -330,6 +361,7 @@ function create(priv=false){
      ['Appearance and wallpaper',()=>appearancePanel()],
      ['Memory and sleeping tabs',()=>memoryPanel()],
      ['Startup and search',()=>startupPanel()],
+     ...(!priv?[['VPN and proxy',()=>networkPanel()]]:[]),
      ...(!priv?[['Import settings',()=>importSettings()],['Export settings',()=>exportSettings()]]:[]),
      ['Customize Speed Dial',()=>{open();send('tool',{key:'customize',payload:{...db.home,home:db.home}})}],
      ['Save session snapshot',()=>ask('Snapshot name',name=>{db.snapshots.unshift({name,tabs:tabs.map(describe)});save()},new Date().toLocaleDateString())],
@@ -385,6 +417,7 @@ function create(priv=false){
       if(i<0)list.unshift({title:t.title,url:t.url});else if(a==='bookmark')list.splice(i,1)
       break
     }
+    case 'network':return networkPanel()
     case 'panel':return showPanel(v)
     case 'history':case 'downloads':return showPanel(a)
     case 'notes':chrome.focus();return send('tool',{key:'notes',payload:{url:t.url,title:t.title}})
@@ -395,7 +428,7 @@ function create(priv=false){
       ...['new','private','tab-switcher','atlas','split','reader','notes','capture-page','find','recent','fullscreen','mute','bookmark','extensions-store','whats-new'].map(k=>[k.replaceAll('-',' '),()=>run(k)]),
       ...['account','settings','downloads','bookmarks','reading','history','performance','workspaces','updates'].map(k=>[k,()=>showPanel(k)]),
       ...tabs.map(b=>[b.title,()=>select(b),b.workspace])],true)
-    case 'run-row':if(v.generation===generation)return actions[v.index]?.[1]();return
+    case 'run-row':if(v.generation===generation)return actions[v.index]?.[v.options?3:1]?.();return
     case 'prompt-result':if(prompt?.id===v.id){const fn=prompt.fn;prompt=null;if(v.answer!==null)return fn(v.answer)}return
     case 'tab-menu':case 'dial-menu':{
       const b=lookup(v.id)
@@ -532,8 +565,11 @@ function create(priv=false){
  let pendingLogin='',installing=false
  async function extension(a,k){
    if(priv)return send('toolbar-extensions',{items:[]})
+   if(k==='omghfjlpggmjjaagoclmmobgdodcjboh'&&a!=='store-details')return networkPanel()
    const api=sites.extensions,all=api.getAllExtensions()
-   if(a==='toolbar-extensions')return send('toolbar-extensions',{items:all.map(b=>({id:b.id,name:b.name,enabled:true}))})
+   db.disabledAddons??=[]
+   function refresh(){save();run('toolbar-extensions');run('store-manage')}
+   if(a==='toolbar-extensions')return send('toolbar-extensions',{items:[...all.map(b=>({id:b.id,name:b.name,enabled:true})),...db.disabledAddons.map(b=>({id:b.id,name:b.name,enabled:false}))]})
    if(a==='store-import'){
      if(!k)return ask('Chrome Web Store listing or extension ID',input=>{
        const key=input.trim().match(/^(?:https:\/\/chromewebstore\.google\.com\/detail\/(?:[^/]+\/)?)?([a-p]{32})\/?(?:[?#].*)?$/)?.[1]
@@ -565,7 +601,9 @@ function create(priv=false){
      const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'))
      const result=await dialog.showMessageBox(win,{message:'Load '+manifest.name+'?',detail:'Only load trusted code. Permissions: '+[...(manifest.permissions||[]),...(manifest.host_permissions||[])].join(', '),buttons:['Cancel','Load'],cancelId:0})
      if(result.response!==1)return
-     await api.loadExtension(dir);db.addons=[...new Set([...(db.addons||[]),dir])];save();return extension('toolbar-extensions')
+     const loaded=await api.loadExtension(dir)
+     db.disabledAddons=db.disabledAddons.filter(x=>x.id!==loaded.id)
+     db.addons=[...new Set([...(db.addons||[]),dir])];save();return extension('toolbar-extensions')
    }
    const b=all.find(b=>b.id===k)
    if(b){
@@ -573,13 +611,28 @@ function create(priv=false){
      if(popup){
        const url=new URL(popup,b.url)
        if(url.protocol!=='chrome-extension:'||url.hostname!==b.id)return
-       const w=new BrowserWindow({parent:win,width:410,height:560,webPreferences:{partition,sandbox:true,contextIsolation:true}})
-       w.webContents.setWindowOpenHandler(()=>({action:'deny'}));w.loadURL(url.href);return
+       const [left,top,width,height]=layout?.extensionAnchor||[win.getBounds().width-50,50,0,0]
+       const frame=win.getContentBounds()
+       const w=new BrowserWindow({parent:win,show:false,frame:false,resizable:false,width:410,height:Math.min(560,frame.height-120),
+         x:Math.round(frame.x+Math.max(0,left+width-410)),y:Math.round(frame.y+top+height+5),
+         webPreferences:{partition,sandbox:true,contextIsolation:true,nodeIntegration:false}})
+       w.webContents.setWindowOpenHandler(({url})=>{if(web(url))open(url);return {action:'deny'}})
+       w.webContents.on('will-navigate',(e,target)=>{if(!target.startsWith('chrome-extension://'+b.id+'/')){e.preventDefault();if(web(target))open(target)}})
+       w.once('ready-to-show',()=>w.show())
+       w.on('blur',()=>{if(!w.isDestroyed())w.close()})
+       w.webContents.on('before-input-event',(_,key)=>{if(key.key==='Escape')w.close()})
+       return w.loadURL(url.href)
      }
    }
-   panel('Extensions',[['Add from Chrome Web Store',()=>run('store-import')],['Load unpacked extension',()=>extension('load-folder')],...all.map(b=>['Remove '+b.name,()=>{api.removeExtension(b.id);db.addons=db.addons.filter(dir=>dir!==b.path);save();run('toolbar-extensions')}])],false,'Only extensions compatible with Electron APIs will work.')
+   panel('Extensions',[['Add from Chrome Web Store',()=>run('store-import')],['Load unpacked extension',()=>extension('load-folder')],...all.flatMap(b=>[
+       ['Disable '+b.name,()=>{api.removeExtension(b.id);db.disabledAddons.push({id:b.id,path:b.path,name:b.name});refresh()}],
+       ['Remove '+b.name,()=>{api.removeExtension(b.id);db.addons=(db.addons||[]).filter(dir=>dir!==b.path);refresh()}]
+     ]),...db.disabledAddons.flatMap(b=>[
+       ['Enable '+b.name,async()=>{await load(b.path);refresh()}],
+       ['Remove '+b.name,()=>{db.addons=db.addons.filter(dir=>dir!==b.path);db.disabledAddons=db.disabledAddons.filter(x=>x!==b);refresh()}]
+     ])],false,'Only extensions compatible with Electron APIs will work.')
  }
- for(const dir of db.addons||[])sites.extensions.loadExtension(dir).catch(()=>{})
+ for(const dir of db.addons||[])if(!db.disabledAddons?.some(b=>b.path===dir))sites.extensions.loadExtension(dir).then(()=>run('toolbar-extensions')).catch(()=>{})
  function ipc(e,msg){
    if(e.senderFrame!==e.sender.mainFrame)return
    if(e.sender===chrome&&e.senderFrame.url===pathToFileURL(ui).href)return run(msg.action,msg.value)

@@ -143,6 +143,7 @@ public partial class BrowserWindow
                 rows.Add(new("Appearance & Liquid Glass", "Tabs and wallpapers", () => ShowChromeSettings("appearance")));
                 rows.Add(new("Memory", preferences.LowMemory ? "Low Memory" : "Balanced", () => ShowChromeSettings("memory")));
                 rows.Add(new("Startup and search", preferences.SearchUrl == Preferences.GoogleSearch ? "Google" : "Custom search", () => ShowChromeSettings("startup")));
+                if(!isPrivate) rows.Add(new("VPN and proxy", "Connection settings", () => NetworkPanel()));
                 rows.Add(new("Import and export", "", () => ShowChromeSettings("export")));
                 rows.Add(new("Check for updates", "GitHub Releases", CheckForUpdates));
                 rows.Add(new("Uninstall Luxi Browser", "Open Windows Installed apps to remove Luxi and its local data", OpenInstalledApps));

@@ -18,7 +18,26 @@ internal static class ReleaseUpdates
     internal static Version CurrentVersion => typeof(App).Assembly.GetName().Version!;
     internal static bool IsBeta => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
         .InformationalVersion.Split('+', 2)[0].EndsWith("-beta", StringComparison.Ordinal);
-    internal sealed record Update(Version Version, Uri Package, long Size, byte[] Digest);
+    internal sealed record Update(Version Version, Uri Package, long Size, byte[] Digest, bool Private=false);
+    internal static bool PrivateBeta => IsBeta && File.Exists(Path.Combine(AppContext.BaseDirectory,"LuxiBrowser.tester"));
+    private const string Origin = "https://vsuddqmawnbjmefsbimo.supabase.co";
+    private const string Feed = Origin + "/functions/v1/luxi-updates?file=" + PackageName;
+    private sealed record TestPackage(string Name, string Version, long Size, string Sha256, string[] Urls);
+    private static async Task<TestPackage> TesterAsset(string? hash, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Feed + (hash == null ? "" : "&download=" + hash));
+        request.Headers.Add("x-luxi-access", File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"LuxiBrowser.tester")).Trim());
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        using var response = await http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        var asset = JsonSerializer.Deserialize<TestPackage>(await response.Content.ReadAsStringAsync(token), GitHubJson);
+        if (asset is null || asset.Name != PackageName || asset.Size is <= 0 or > MaxPackageSize ||
+            asset.Sha256 is not {Length:64} || !asset.Sha256.All(Uri.IsHexDigit) ||
+            hash != null && (asset.Sha256 != hash || asset.Urls?.Length != (asset.Size+5242879)/5242880 ||
+                asset.Urls.Any(url=>!url.StartsWith(Origin+"/storage/v1/object/sign/luxi-beta-updates/",StringComparison.Ordinal))))
+            throw new InvalidDataException("Private update changed. Please check again.");
+        return asset;
+    }
     internal sealed record StagedUpdate(string Package, Version Version, string Sha256);
     private sealed record Release(
         [property: JsonPropertyName("tag_name")] string Tag, bool Draft, bool Prerelease, Asset[] Assets);
@@ -29,6 +48,12 @@ internal static class ReleaseUpdates
     internal static async Task<Update?> Check(Version installed)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        if (PrivateBeta)
+        {
+            var test = await TesterAsset(null, timeout.Token);
+            var next = ParseReleaseVersion("v"+test.Version+"-beta",true) ?? throw new InvalidDataException("Invalid private version.");
+            return next > installed ? new Update(next,new Uri(Feed),test.Size,Convert.FromHexString(test.Sha256),true) : null;
+        }
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Repository}/releases?per_page=30");
         request.Headers.UserAgent.ParseAdd("LuxiBrowser/" + CurrentVersion.ToString(3));
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -77,16 +102,19 @@ internal static class ReleaseUpdates
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(25));
         try
         {
-            using var response = await Client.GetAsync(update.Package, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength is long length && length != update.Size)
-                throw new InvalidDataException("The update package size differs from the GitHub release.");
-            await using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
+            string[] urls = update.Private
+                ? (await TesterAsset(Convert.ToHexString(update.Digest).ToLowerInvariant(),timeout.Token)).Urls
+                : [update.Package.AbsoluteUri];
             await using var destination = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             byte[] buffer = new byte[65536];
             long bytes = 0;
             int reported = -1;
+            foreach (string url in urls)
+            {
+            using var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            await using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
             while (await source.ReadAsync(buffer.AsMemory(), timeout.Token) is int read && read > 0)
             {
                 bytes += read;
@@ -95,6 +123,7 @@ internal static class ReleaseUpdates
                 await destination.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
                 int percent = (int)(100 * bytes / update.Size);
                 if (percent != reported) progress.Report(reported = percent);
+            }
             }
             if (bytes != update.Size || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), update.Digest))
                 throw new InvalidDataException("The update package did not match the SHA-256 checksum on GitHub.");
@@ -124,7 +153,7 @@ public partial class BrowserWindow
     {
         if (closing || updatingRelease) return;
         updatingRelease = true;
-        ShowUpdatePanel([], "Checking GitHub Releases…");
+        ShowUpdatePanel([], ReleaseUpdates.PrivateBeta ? "Checking private tester updates…" : "Checking GitHub Releases…");
         try
         {
             var update = await ReleaseUpdates.Check(ReleaseUpdates.CurrentVersion);
@@ -137,7 +166,7 @@ public partial class BrowserWindow
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or FormatException or JsonException or OperationCanceledException)
         {
-            if (!closing) ShowUpdatePanel([new("Try again", "", CheckForUpdates)], "Could not check GitHub. " + ex.Message);
+            if (!closing) ShowUpdatePanel([new("Try again", "", CheckForUpdates)], "Could not check updates. " + ex.Message);
         }
         finally { updatingRelease = false; }
     }

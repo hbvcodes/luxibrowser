@@ -55,6 +55,16 @@ module.exports=({chrome,app,tabs,run,win})=>{
    await until(()=>js("byId('find-count').textContent==='No results'"),'whole word filter')
    run('find-close');run('reader');await wait(350)
    await until(()=>js("byId('reader-copy').textContent.includes('Test content')"),'reader')
+   const sites=first.view.webContents.session
+   const network=require('./network')
+   const localProxy=require('node:http').createServer((req,res)=>res.end('test route '+req.url))
+   await new Promise(resolve=>localProxy.listen(0,'127.0.0.1',resolve))
+   await network.configure(sites,'http://127.0.0.1:'+localProxy.address().port)
+   const target='http://luxi-network-test.invalid/fixture'
+   assert.equal(await (await sites.fetch(target)).text(),'test route '+target)
+   await network.configure(sites,'')
+   localProxy.close()
+   console.log('Browser session routed through local test proxy')
    server.close()
    console.log('Luxi macOS smoke passed',process.arch)
    app.exit(0)

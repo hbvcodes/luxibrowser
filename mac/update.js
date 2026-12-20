@@ -2,30 +2,37 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFile,spawn}=require('node:child_process')
 const exec=require('node:util').promisify(execFile)
 const {pipeline}=require('node:stream/promises')
+const feed=require('./feed')
 let busy=false
 module.exports=async function update(win,version,save){
  const {app,dialog}=require('electron')
  if(busy)return
  busy=true
  try{
+  const name='Luxi-'+process.arch+'.dmg'
+  let releases
+  if(feed.privateBeta){
+    const item=await feed.check(name)
+    releases=[{tag_name:'v'+item.version+'-beta',prerelease:true,assets:[{name,digest:'sha256:'+item.sha256}]}]
+  }else{
   const response=await fetch('https://api.github.com/repos/hbvcodes/luxibrowser/releases?per_page=50',{signal:AbortSignal.timeout(20000)})
   if(!response.ok)throw Error('Cannot reach GitHub releases.')
-  const releases=await response.json()
+  releases=await response.json()
+  }
   const compare=(a,b)=>a.localeCompare(b,'en',{numeric:true})
   const latest=releases.filter(r=>!r.draft&&r.prerelease&&/^v\d+\.\d+\.\d+-beta$/.test(r.tag_name)).sort((a,b)=>compare(b.tag_name,a.tag_name))[0]
   if(!latest)throw Error('No beta feed found.')
   if(compare(latest.tag_name,'v'+version+'-beta')<=0)return dialog.showMessageBox(win,{message:'Luxi Beta '+version+' is up to date.'})
-  const name='Luxi-'+process.arch+'.dmg'
   const asset=latest.assets.find(a=>a.name===name)
   const url='https://github.com/hbvcodes/luxibrowser/releases/download/'+latest.tag_name+'/'+name
-  if(asset?.browser_download_url!==url||!/^sha256:[a-f0-9]{64}$/.test(asset.digest))throw Error('No verified Mac update is available yet.')
+  if(!asset||(!feed.privateBeta&&asset.browser_download_url!==url)||!/^sha256:[a-f0-9]{64}$/.test(asset.digest))throw Error('No verified Mac update is available yet.')
   const live=path.resolve(process.execPath,'../../..')
   if(!app.isPackaged||path.basename(live)!=='Luxi.app'||live.startsWith('/Volumes/')||live.includes('/AppTranslocation/'))throw Error('Move Luxi.app to Applications and reopen it first.')
   const result=await dialog.showMessageBox(win,{message:'Install Luxi '+latest.tag_name+'?',detail:'Luxi will verify the download and restart. Save unfinished work first.',buttons:['Later','Update and restart'],cancelId:0})
   if(!result.response)return
   const dir=fs.mkdtempSync(path.join(path.dirname(live),'.luxi-update-'))
   const image=path.join(dir,name),mount=path.join(dir,'volume'),stage=path.join(dir,'Luxi.app')
-  const res=await fetch(url,{signal:AbortSignal.timeout(600000)})
+  const res=feed.privateBeta?{ok:true,body:feed.download(name,asset.digest.slice(7))}:await fetch(url,{signal:AbortSignal.timeout(600000)})
   if(!res.ok)throw Error('Download failed.')
   const hash=crypto.createHash('sha256')
   await pipeline(res.body,async function*(stream){for await(const bytes of stream){hash.update(bytes);yield bytes}},fs.createWriteStream(image))

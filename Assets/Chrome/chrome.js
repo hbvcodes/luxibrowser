@@ -125,7 +125,7 @@ const icon = name => {
 };
 
 const featuredExtensions = [
-  ['omghfjlpggmjjaagoclmmobgdodcjboh','Browsec VPN','VPN and location switching','public'],
+  ['omghfjlpggmjjaagoclmmobgdodcjboh','Browsec VPN','Desktop VPN and browser proxy settings','public'],
   ['eimadpbcbfnmbkopoojfekhnkhdbieeh','Dark Reader','Dark themes for websites','dark_mode'],
   ['nngceckbapebfimnlniiiahkandclblb','Bitwarden','Password manager','lock'],
   ['ddkjiahejlhfcafbddmgiahcphecmpfh','uBlock Origin Lite','Content filtering','shield']
@@ -134,7 +134,8 @@ function renderExtensionShelf(items) {
   const ids=new Set(items.map(item=>item.id));
   const installed=byId('installed-list'), discover=byId('discover-list');
   const card=(id,name,detail,icon,installed)=>{
-    const el=button(name,()=>send(installed?'store-details':'store-discover',id),'extension-card');
+    const vpn=id===featuredExtensions[0][0]&&!installed;
+    const el=button(name,()=>send(vpn?'network':installed?'store-details':'store-discover',id),'extension-card');
     const mark=document.createElement('span'), title=document.createElement('strong');
     mark.className='material-symbols-outlined';
     mark.textContent=icon;
@@ -142,7 +143,7 @@ function renderExtensionShelf(items) {
     const description=document.createElement('small');
     description.textContent=detail;
     const action=document.createElement('span');
-    action.textContent=installed?'Manage':'View ↗';
+    action.textContent=installed?'Manage':vpn?'Set up':'View ↗';
     el.append(mark,title,description,action);
     return el;
   };
@@ -629,6 +630,7 @@ host.addEventListener('message', e => {
       closeMenus();
       send('toolbar-extension-open', item.id);
     }));
+    if(!state?.privateWindow)rows.push(selectRow('VPN and proxy','',()=>{closeMenus();send('network')},'public'));
     byId('toolbar-extension-items').replaceChildren(...rows);
     scheduleLayout();
   }

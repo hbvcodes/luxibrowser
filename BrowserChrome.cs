@@ -46,9 +46,12 @@ public partial class BrowserWindow
     ];
 
     private Task<CoreWebView2Environment> GetEnvironment() => environment ??= isPrivate
-        ? CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(profilePath, "Pages"))
+        ? CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(profilePath, "Pages"),
+            options: new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = NetworkArguments })
         : ordinaryEnvironment ??= CoreWebView2Environment.CreateAsync(userDataFolder: profilePath,
-            options: new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true });
+            options: new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true, AdditionalBrowserArguments = NetworkArguments });
+
+    private static string NetworkArguments => CurrentRoute.Length == 0 ? "" : "--proxy-server=" + CurrentRoute + " --force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 
     private Task<CoreWebView2Environment> GetChromeEnvironment() => isPrivate
         ? CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(profilePath, "Shell"))
@@ -314,6 +317,7 @@ public partial class BrowserWindow
                     if (IsStoreVisible && value.GetString() is { Length: 32 } featured && ChromeStorePackage.ParseListing(featured) == featured)
                         NewTab("https://chromewebstore.google.com/detail/" + featured);
                     break;
+                case "network": if(!isPrivate) NetworkPanel(); return;
                 case "store-browse": if (IsStoreVisible) BrowseChromeWebStore(); break;
                 case "store-import": if (IsStoreVisible) ImportStoreExtension(); break;
                 case "downloads-refresh": SendDownloads(); break;

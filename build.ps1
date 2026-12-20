@@ -2,6 +2,7 @@ param(
     [string]$Dotnet = 'dotnet',
     [string]$Iscc = (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
     [switch]$PatchOnly,
+    [switch]$PrivateTest,
     [switch]$IncludeRuntimeInUpdate
 )
 
@@ -10,6 +11,12 @@ Push-Location $PSScriptRoot
 try {
     & $Dotnet publish LuxiBrowser.csproj -c Release -r win-x64 --self-contained true -o dist/publish --source https://api.nuget.org/v3/index.json
     if ($LASTEXITCODE -ne 0) { throw 'Luxi publish failed.' }
+    $keyFile = 'dist/publish/LuxiBrowser.tester'
+    if ($PrivateTest) {
+        $key = (Get-Content dist/private-0110/test.key -Raw).Trim()
+        if ($key -notmatch '^[a-f0-9]{64}$') { throw 'Tester access missing' }
+        [IO.File]::WriteAllText((Join-Path $PWD $keyFile),$key)
+    } elseif (Test-Path $keyFile) { Remove-Item -LiteralPath $keyFile }
     & ./tools/Build-Companion.ps1
 
     Add-Type -AssemblyName System.IO.Compression
