@@ -4,7 +4,7 @@ const tester='__TEST_HASH__', publisher='__PUBLISH_HASH__'
 const origin=Deno.env.get('SUPABASE_URL')!
 const service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const bucket='luxi-beta-updates'
-const valid=/^(Luxi-(arm64|x64)\.dmg|luxi-update-win-x64\.zip)$/
+const valid=/^luxi-update-win-x64\.zip$/
 const digest=async (s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('')
 async function storage(path:string,method='GET',body?:BodyInit,type='application/json'){
  const r=await fetch(origin+'/storage/v1/'+path,{method,body,headers:{Authorization:'Bearer '+service,apikey:service,'Content-Type':type,'x-upsert':'true'}})
@@ -30,7 +30,7 @@ Deno.serve(async req=>{
     }
     if(part==='manifest'){
       const m=await req.json()
-      if(!/^0\.\d+\.\d+$/.test(m.version)||Object.keys(m.files).length!==3)throw Error('Manifest')
+      if(!/^0\.\d+\.\d+$/.test(m.version)||Object.keys(m.files).length!==1)throw Error('Manifest')
       for(const [name,a] of Object.entries<any>(m.files)){
         if(!valid.test(name)||!/^([0-9a-f]{64})$/.test(a.sha256)||!Number.isSafeInteger(a.size)||a.size<=0||a.size>350000000)throw Error('Asset')
       }

@@ -1,11 +1,9 @@
 'use strict';
 (() => {
   const releases = [
-    ['0.1.10','Settings across platforms','Export your settings to JSON and import them on the other platform. Wallpapers, passwords and permissions stay local.'],
-    ['0.1.10','Mac controls','Choose wallpaper, manage sleeping tabs, reset site permissions and configure startup and background notifications.'],
+    ['0.1.10','Private tester updates','Check for updates in the test build. Open Settings → VPN and proxy to configure browser routing.'],
     ['0.1.9','Light mode','Open the browser menu and select Appearance to cycle between Dark, Light and System. Website colors are unchanged.'],
     ['0.1.9','Signed-in devices','Open Account → Devices to review your sessions and see when each last refreshed.'],
-    ['0.1.9','Luxi on Mac','Download the Mac preview for Apple Silicon or Intel. Sign in to sync your saved logins and share history and bookmark snapshots.'],
     ['0.1.8','Search every workspace','Press Ctrl+Shift+Space to find a tab by title, address, group or workspace. Use the arrow keys and Enter to switch, or Shift+Delete to close an unpinned tab.'],
     ['0.1.8','Live find','Ctrl+F highlights matches and counts results as you type. Match case or whole words and move through results with Enter and Shift+Enter.'],
     ['0.1.8','Download manager','Search and filter transfers, pause or resume supported downloads, and remove individual records. New downloads can be revealed in Explorer.'],
@@ -15,7 +13,7 @@
     ['0.1.7','Extensions','Manage installed extensions in luxi://extensions. Use Add to Luxi on a Chrome Web Store listing and review permissions before installation.'],
     ['0.1.7','Fullscreen & forms','Focus and Customize stay visible in fullscreen. Form validation follows Luxi’s dark theme.'],
     ['0.1.6','Account','Use your email and password to sign in. Logins added in Account sync automatically with end-to-end encryption. Browser autofill stays separate.'],
-    ['0.1.6','Across devices','Sign in to LuxiAccount.html on Mac to see your saved logins. History and bookmarks are shared only when you choose Save to account. Older encrypted data stays separate.'],
+    ['0.1.6','Across devices','Sign in to LuxiAccount.html in a browser to see your saved logins. History and bookmarks are shared only when you choose Save to account. Older encrypted data stays separate.'],
     ['0.1.5','Default browser','Open Settings → Set Luxi as default browser, then confirm in Windows. Web links and HTML files open in your running Luxi window.'],
     ['0.1.4','Desktop notifications','Click a desktop alert to return to the exact tab and workspace. Closing Luxi keeps it in the system tray when notification tabs are open. Right-click the tray icon to quit.'],
     ['0.1.3','Site notifications','Click a notification to return to its tab. Open Site controls to allow, block or reset notifications for an HTTPS site.'],

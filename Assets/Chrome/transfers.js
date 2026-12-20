@@ -85,7 +85,7 @@
     list.replaceChildren(fragment);
     if (focusId) get(focusId)?.focus({preventScroll:true});
   }
-  (window.luxiHost || window.chrome.webview).addEventListener('message',({data})=>{
+  window.chrome.webview.addEventListener('message',({data})=>{
     if (data.type==='transfer-missing') { missing.add(data.id); draw(); }
   });
   window.luxiTransfers = { render(next) {

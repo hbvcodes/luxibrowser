@@ -2,21 +2,15 @@
 
 Install this build once over 0.1.9. Your next **Check for updates** uses the private tester feed. An older public build cannot discover private releases. Anyone with a copy of this build can fetch subsequent test updates. Only distribute it to invited testers.
 
-- Windows uses **luxibrowsersetup.exe**. Choose **Luxi-arm64.dmg** for Apple Silicon or **Luxi-x64.dmg** for Intel and drag Luxi to Applications.
-- These test images are ad hoc signed. Apple has not notarized them. If you trust the source and macOS says Apple cannot check for malicious software, try opening the app once, then use **System Settings → Privacy & Security → Open Anyway** for Luxi. Keep system protections enabled. See [Apple’s guidance](https://support.apple.com/en-us/102445).
-- **Settings → VPN and proxy** lets you open the desktop VPN setup, check the public IP or supply a trusted browser proxy. Windows needs a restart after changing proxy settings. Use a desktop VPN for device-wide traffic. The Browsec extension cannot establish a verified tunnel through Electron’s limited Chrome APIs.
-- Mac gains startup controls, custom search, wallpaper selection, memory presets, protected tabs, background notification handling, per-site permission reset, extension controls and settings transfer. Export preferences as JSON and import on the other platform. Website permissions, passwords, extension folders and wallpaper files stay local.
-- Live VPN provider connections, Apple Passwords integration and background notification delivery still require testing on a configured Mac. Mac does not support every Chrome extension API or all Windows autofill behavior.
+- Install **luxibrowsersetup.exe** on Windows x64.
+- **Settings → VPN and proxy** lets you open the desktop VPN setup, check your public IP or supply a trusted browser proxy. Restart Luxi after changing proxy settings. A browser proxy only routes website requests.
 
 ## Included from 0.1.9
 
 - **Appearance** in the browser menu cycles through Dark, Light and System. You can also choose a mode in Settings. Website colors stay independent.
 - **Account → Devices** lists signed-in sessions for your account. See which session is current, when each signed in and when its token last refreshed. Multiple sessions can belong to one device.
-- **Luxi for macOS** is now available as a preview. Choose **Luxi-arm64.dmg** for Apple Silicon or **Luxi-x64.dmg** for Intel. Drag Luxi to Applications before opening it. The build is ad hoc signed, without Apple Developer ID signing or notarization. Gatekeeper may block launch.
-- **Windows** users can use Check for updates or install **luxibrowsersetup.exe**. Both apps check GitHub for newer beta releases. Mac updates require a writable installation location.
+- **Windows** users can use Check for updates or install **luxibrowsersetup.exe**.
 - Sign into the same account for encrypted saved logins. Use **History & bookmarks → Save to account** on one device and **Merge into Luxi** on the other. Browsing data is shared manually. Tabs, preferences, extensions and local notes stay on that device.
-
-The Mac preview shares the interface and account format with Windows. Extension APIs, passkeys, background notifications, site permissions, memory controls and settings are platform-dependent. The Mac preview does not yet provide all Windows features.
 
 ## Included from 0.1.8
 
@@ -42,7 +36,7 @@ Fullscreen keeps Speed Dial, Focus and Customize visible. Standard required-fiel
 
 **Account** now uses just your email and password. Set it up on first launch or open **Settings → Account**. Add a login to sync it automatically. Luxi suggests the current website and encrypts your entries before upload. Browser autofill and passkeys stay separate.
 
-On Mac, download **LuxiAccount.html** from this release, open it in a modern browser and sign in. Passwords appear automatically. Sharing history and bookmarks is optional.
+On another device, download **LuxiAccount.html** from this release, open it in a modern browser and sign in. Passwords appear automatically. Sharing history and bookmarks is optional.
 
 Email is a sign-in identifier. There is no email verification or password recovery. Use a strong, unique password. Choose **Stay signed in** only on a trusted Windows account.
 
@@ -54,7 +48,7 @@ Email is a sign-in identifier. There is no email verification or password recove
 
 **Account & backup** lets you create a username and password and choose what to save. Use a separate backup passphrase. Each manual backup replaces the previous snapshot. Save again after changes or deletions. The account password, PIN and backup passphrase have no recovery service.
 
-**On Mac**, download **LuxiAccount.html** from this release and open it in a modern browser. Set a local PIN, sign in and open your backup with the same passphrase. View passwords and history in Cloud library. Merging keeps a local copy of new logins after sign-out. This companion does not modify Safari or Chrome history.
+**On another device**, download **LuxiAccount.html** from this release and open it in a modern browser. Set a local PIN, sign in and open your backup with the same passphrase. View passwords and history in Cloud library. Merging keeps a local copy of new logins after sign-out. This companion does not modify Safari or Chrome history.
 
 **Settings → Set Luxi as default browser** opens Windows Default apps. Choose Luxi Browser and confirm. Windows can send HTTP, HTTPS, HTM and HTML to the running Luxi window.
 

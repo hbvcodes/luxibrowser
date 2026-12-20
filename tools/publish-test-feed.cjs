@@ -5,7 +5,7 @@ const cwd=path.resolve('dist/private-0110')
 const endpoint='https://vsuddqmawnbjmefsbimo.supabase.co/functions/v1/luxi-updates'
 const key=type=>fs.readFileSync(path.join(cwd,type+'.key'),'utf8').trim()
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex')
-const version=require('../mac/package.json').version.replace(/-beta$/,'')
+const version=fs.readFileSync('LuxiBrowser.csproj','utf8').match(/<Version>(\d+\.\d+\.\d+)-beta<\/Version>/)[1]
 const repo='hbvcodes/luxi-test-releases'
 const gh=(...args)=>JSON.parse(execFileSync('gh',args,{encoding:'utf8'}))
 async function publish(part,body){
@@ -22,7 +22,7 @@ async function main(){
  const release=gh('release','view','v'+version+'-beta','--repo',repo,'--json','assets,isPrerelease')
  if(!release.isPrerelease)throw Error('Not a beta')
  const files={}
- const names=['luxi-update-win-x64.zip','Luxi-arm64.dmg','Luxi-x64.dmg']
+ const names=['luxi-update-win-x64.zip']
  await publish('init')
  for(const name of names){
    const bytes=fs.readFileSync(path.join(cwd,name))

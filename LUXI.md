@@ -2,27 +2,17 @@
 
 ## Private test channel · 0.1.10
 
-The private Windows and Mac testers use **Check for updates** after a one-time install of the private build. See [test notes](RELEASE.md) for macOS first launch, network settings, cross-platform preferences and limits. Keep test installers private. The public 0.1.9 downloads below stay on the public feed.
-
-Build an isolated Mac test with `bash mac/build.sh --test`. Distribution builds require `--release`, a Developer ID Application certificate and Apple notarization. The GitHub workflow tests Apple Silicon and Intel separately. [Testing and distribution](TESTING.md)
+Install the private Windows build once, then use **Check for updates**. Keep test installers private. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
 
 ## Public channel
 
 [Feature directory](#feature-directory) · [Accounts](#accounts-and-default-browser) · [Quick start](#quick-start) · [Extensions](#extensions) · [Source map](#source-map) · [Build](#build-and-install) · [Version history](#version-history)
 
-Luxi Beta 0.1.9 runs on Windows x64 and is available as a macOS preview for Apple Silicon and Intel. Both use the same local HTML interface, icons, fonts and account client. Windows uses WPF and WebView2. macOS uses Electron with isolated Chromium website views. Google is the default search provider.
-
-## macOS preview and shared features
-
-Download [Luxi for Apple Silicon](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/Luxi-arm64.dmg) or [Luxi for Intel](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/Luxi-x64.dmg). Drag Luxi to Applications and open it there. These preview builds are ad hoc signed and have no Apple notarization. Gatekeeper may prevent launch.
+Luxi Browser runs on Windows x64 using WPF and WebView2. Google is the default search provider. [Download the public Windows installer](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/luxibrowsersetup.exe).
 
 - Choose **Appearance** in the browser menu to cycle between Dark, Light and System. This changes Luxi and Account while keeping website colors independent.
 - Open **Account → Devices** for the current session, platform and token refresh times. Multiple sessions can belong to one computer. This is not a live presence indicator. Sign out on the device to end its session.
-- Saved logins use the same encrypted account on both platforms. Remembered sessions use Windows DPAPI or Electron safeStorage on Mac. Use **History & bookmarks** to save a snapshot on one device and merge it on another. Open tabs, notes, settings and extensions are local.
-- **Check for updates** selects the matching GitHub beta. The Mac updater verifies the DMG digest, mounts it read-only, verifies the staged bundle and version, then restarts from the replaced app. It requires a writable Applications folder and retains the previous build beside the app in a hidden update folder.
-- Common Mac shortcuts accept Command in place of Ctrl. The Mac host implements tabs, workspaces, Speed Dial, search, split panes, Tab Atlas, Reader, Focus, Notes, Capture, downloads, bookmarks, history, site permissions, private windows and extension management. Chrome Store installs use the shared CRX signature verifier. Extension API support varies. A verified package may still be incompatible.
-
-The remaining guide describes the Windows feature set. The preview lacks full Windows background notification behavior, WebView2 autofill and Windows passkey management, advanced memory policies, some site controls, wallpaper settings and import/export options. Mac dialogs and popup behavior can differ. Build on a Mac with Node, .NET 10 and Xcode command-line tools using `bash mac/build.sh`. The GitHub macOS workflow builds and tests each architecture on its own runner.
+- Save encrypted logins to your account and share history and bookmark snapshots between devices. Windows protects remembered sessions with DPAPI.
 
 Search tabs across workspaces with **Ctrl+Shift+Space**. Use **Ctrl+F** for live page search, **Ctrl+M** to mute a tab, **Ctrl+Shift+L** for Split View and **Ctrl+J** to manage downloads. New download records store their destination locally so Explorer can reveal a file. Removing a history entry keeps the file.
 
@@ -90,7 +80,7 @@ The rail is the slim dock on the left. Press **Ctrl+Shift+P** to find commands b
 
 Open **luxi://account** or **Settings → Account** to register with an email address and a unique password of at least 12 characters. Email is a sign-in ID only. There is no email verification or recovery. Windows can optionally remember a session using current-user DPAPI. Sign out before leaving a shared computer.
 
-Use **Add login** to save an entry. New entries, edits and deletions sync automatically to the account. The current website is suggested. WebView2 autofill and OS passkeys are separate. Use **History & bookmarks** to share a snapshot explicitly. The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion for modern browsers on Mac and other platforms. Sign in with the same credentials. The legacy 0.1.5 store remains separate and is not migrated.
+Use **Add login** to save an entry. New entries, edits and deletions sync automatically to the account. The current website is suggested. WebView2 autofill and OS passkeys are separate. Use **History & bookmarks** to share a snapshot explicitly. The [release downloads](https://github.com/hbvcodes/luxibrowser/releases) include **LuxiAccount.html**, a standalone companion for modern browsers on other devices. Sign in with the same credentials. The legacy 0.1.5 store remains separate and is not migrated.
 
 The client normalizes the email and maps it to a pseudonymous login ID. Separate PBKDF2-SHA256 derivations (650,000 iterations each) produce a login credential and an account-bound encryption key. Only the login credential is submitted for authentication. Password entries and shared browsing data are sealed locally using AES-256-GCM with a fresh IV and account-bound additional data. The account limit is 4 MiB. A weak password, compromised client or malicious software update could expose data. This beta has not been independently audited.
 
@@ -190,7 +180,7 @@ Earlier entries describe features at release time. Refer to the guide above for 
 
 ### Beta 0.1.9
 
-Light and system themes, account session list and the first macOS preview with in-app updates.
+Light and system themes and the account session list.
 
 ### Beta 0.1.8
 
@@ -216,7 +206,7 @@ Fullscreen keeps Speed Dial, Focus and Customize visible. Standard required-fiel
 
 **Account** now uses just your email and password. Set it up on first launch or open **Settings → Account**. Add a login to sync it automatically. Luxi suggests the current website and encrypts your entries before upload. Browser autofill and passkeys stay separate.
 
-On Mac, download **LuxiAccount.html** from this release, open it in a modern browser and sign in. Passwords appear automatically. Sharing history and bookmarks is optional.
+On another device, download **LuxiAccount.html** from this release, open it in a modern browser and sign in. Passwords appear automatically. Sharing history and bookmarks is optional.
 
 Email is a sign-in identifier. There is no email verification or password recovery. Use a strong, unique password. Choose **Stay signed in** only on a trusted Windows account.
 
@@ -228,7 +218,7 @@ Email is a sign-in identifier. There is no email verification or password recove
 
 **Account & backup** lets you create a username and password and choose what to save. Use a separate backup passphrase. Each manual backup replaces the previous snapshot. Save again after changes or deletions. The account password, PIN and backup passphrase have no recovery service.
 
-**On Mac**, download **LuxiAccount.html** from this release and open it in a modern browser. Set a local PIN, sign in and open your backup with the same passphrase. View passwords and history in Cloud library. Merging keeps a local copy of new logins after sign-out. This companion does not modify Safari or Chrome history.
+**On another device**, download **LuxiAccount.html** from this release and open it in a modern browser. Set a local PIN, sign in and open your backup with the same passphrase. View passwords and history in Cloud library. Merging keeps a local copy of new logins after sign-out. This companion does not modify Safari or Chrome history.
 
 **Settings → Set Luxi as default browser** opens Windows Default apps. Choose Luxi Browser and confirm. Windows can send HTTP, HTTPS, HTM and HTML to the running Luxi window.
 

@@ -347,7 +347,7 @@
     try {
       const pixels = ctx.getImageData(x, y, w, h).data;
       new Uint8Array(s.buffer, 0, pixels.length).set(pixels);
-      send('capture-export', { id: s.id, width: w, height: h, mode, ...(window.luxiHost ? {pixels} : {}) });
+      send('capture-export', { id: s.id, width: w, height: h, mode });
     } catch {
       s.busy = false;
       update('Could not prepare the image. Try a smaller crop.');
@@ -369,12 +369,6 @@
   }
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
 
-  if (window.luxiHost) host.addEventListener('message', ({data}) => {
-    if(data.type!=='mac-capture') return;
-    const buffer=new ArrayBuffer(Math.max(data.bytes,data.width*data.height*4));
-    new Uint8Array(buffer).set(data.png);
-    receiveCapture({getBuffer:()=>buffer,additionalData:data});
-  });
   host.addEventListener('sharedbufferreceived', receiveCapture);
   async function receiveCapture(e) {
     const info = e.additionalData;

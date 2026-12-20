@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const native = location.protocol === 'file:' ? window.luxiHost : location.origin === 'https://accounts.luxi.invalid' && window.chrome?.webview;
+const native = location.origin === 'https://accounts.luxi.invalid' && window.chrome?.webview;
 const pending = new Map();
 let seq = 0;
 if (native) native.addEventListener('message', ({data}) => {
