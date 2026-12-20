@@ -1,6 +1,18 @@
 # Luxi Browser
 
-Luxi Beta 0.1.8 is a dark Windows desktop browser built in C# and WPF with the WebView2 Evergreen Runtime. Its HTML interface, icons and fonts are bundled locally. The address bar and Speed Dial use Google by default.
+Luxi Beta 0.1.9 runs on Windows x64 and is available as a macOS preview for Apple Silicon and Intel. Both use the same local HTML interface, icons, fonts and account client. Windows uses WPF and WebView2. macOS uses Electron with isolated Chromium website views. Google is the default search provider.
+
+## macOS preview and shared features
+
+Download [Luxi for Apple Silicon](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/Luxi-arm64.dmg) or [Luxi for Intel](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/Luxi-x64.dmg). Drag Luxi to Applications and open it there. These preview builds are ad hoc signed and have no Apple notarization. Gatekeeper may prevent launch.
+
+- Choose **Appearance** in the browser menu to cycle between Dark, Light and System. This changes Luxi and Account while keeping website colors independent.
+- Open **Account → Devices** for the current session, platform and token refresh times. Multiple sessions can belong to one computer. This is not a live presence indicator. Sign out on the device to end its session.
+- Saved logins use the same encrypted account on both platforms. Remembered sessions use Windows DPAPI or Electron safeStorage on Mac. Use **History & bookmarks** to save a snapshot on one device and merge it on another. Open tabs, notes, settings and extensions are local.
+- **Check for updates** selects the matching GitHub beta. The Mac updater verifies the DMG digest, mounts it read-only, verifies the staged bundle and version, then restarts from the replaced app. It requires a writable Applications folder and retains the previous build beside the app in a hidden update folder.
+- Common Mac shortcuts accept Command in place of Ctrl. The Mac host implements tabs, workspaces, Speed Dial, search, split panes, Tab Atlas, Reader, Focus, Notes, Capture, downloads, bookmarks, history, site permissions, private windows and extension management. Chrome Store installs use the shared CRX signature verifier. Extension API support varies. A verified package may still be incompatible.
+
+The remaining guide describes the Windows feature set. The preview lacks full Windows background notification behavior, WebView2 autofill and Windows passkey management, advanced memory policies, some site controls, wallpaper settings and import/export options. Mac dialogs and popup behavior can differ. Build on a Mac with Node, .NET 10 and Xcode command-line tools using `bash mac/build.sh`. The GitHub macOS workflow builds and tests each architecture on its own runner.
 
 Search tabs across workspaces with **Ctrl+Shift+Space**. Use **Ctrl+F** for live page search, **Ctrl+M** to mute a tab, **Ctrl+Shift+L** for Split View and **Ctrl+J** to manage downloads. New download records store their destination locally so Explorer can reveal a file. Removing a history entry keeps the file.
 

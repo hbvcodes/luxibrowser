@@ -1,4 +1,14 @@
-# Luxi Beta 0.1.8
+# Luxi Beta 0.1.9
+
+- **Appearance** in the browser menu cycles through Dark, Light and System. You can also choose a mode in Settings. Website colors stay independent.
+- **Account → Devices** lists signed-in sessions for your account. See which session is current, when each signed in and when its token last refreshed. Multiple sessions can belong to one device.
+- **Luxi for macOS** is now available as a preview. Choose **Luxi-arm64.dmg** for Apple Silicon or **Luxi-x64.dmg** for Intel. Drag Luxi to Applications before opening it. The build is ad hoc signed, without Apple Developer ID signing or notarization. Gatekeeper may block launch.
+- **Windows** users can use Check for updates or install **luxibrowsersetup.exe**. Both apps check GitHub for newer beta releases. Mac updates require a writable installation location.
+- Sign into the same account for encrypted saved logins. Use **History & bookmarks → Save to account** on one device and **Merge into Luxi** on the other. Browsing data is shared manually. Tabs, preferences, extensions and local notes stay on that device.
+
+The Mac preview shares the interface and account format with Windows. Extension APIs, passkeys, background notifications, site permissions, memory controls and settings are platform-dependent. The Mac preview does not yet provide all Windows features.
+
+## Included from 0.1.8
 
 - **Ctrl+Shift+Space** searches across workspaces, groups, addresses and titles. Use the arrow keys and Enter to jump to a result.
 - **Ctrl+F** opens live find with match counts, highlighting, whole words and case sensitivity.
