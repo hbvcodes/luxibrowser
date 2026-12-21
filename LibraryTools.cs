@@ -36,6 +36,7 @@ public partial class BrowserWindow
                     () => ShowSavedLinks(true, !unreadOnly)));
         }
         else rows.Add(new("Add shortcut", "", AddShortcut));
+        if (htmlChrome) rows.Add(new("Organize saved pages", "Tags and bulk actions", () => OpenLibraryPlus(reading)));
 
         int firstLink = rows.Count;
         foreach (var link in links)

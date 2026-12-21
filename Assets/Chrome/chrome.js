@@ -570,7 +570,7 @@ function displayActions(model) {
     show(panel, false);
     show(palette, true);
     paletteInput.value = '';
-    filterRows(byId('palette-results'), model, '');
+    window.luxiCommands.open(model);
     paletteInput.focus();
   } else {
     show(palette, false);
@@ -735,7 +735,7 @@ address.addEventListener('input', () => {
 });
 address.addEventListener('blur', () => { if (activeMenu === 'address-suggestions') closeMenus(); });
 paletteInput.addEventListener('input', () => {
-  if (actions?.palette) filterRows(byId('palette-results'), actions, paletteInput.value);
+  if (actions?.palette) window.luxiCommands.draw();
 });
 
 document.addEventListener('keydown', e => {
@@ -759,16 +759,7 @@ document.addEventListener('keydown', e => {
     Array.from(suggestions.children).forEach((el, i) => el.setAttribute('aria-selected', String(i === suggestionIndex)));
     e.preventDefault();
   } else if (visible(palette) && palette.contains(e.target)) {
-    const buttons = [...byId('palette-results').querySelectorAll('button.mini-row')];
-    if (e.key === 'Enter' && e.target === paletteInput) {
-      buttons[0]?.click();
-      e.preventDefault();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const items = [paletteInput, ...buttons];
-      const next = items.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1);
-      items[(next + items.length) % items.length].focus();
-    }
+    window.luxiCommands.key(e);
   }
 });
 

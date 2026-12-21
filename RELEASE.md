@@ -1,4 +1,13 @@
-# Luxi Beta 0.1.10 · Private test
+# Luxi Beta 0.1.11 · Windows private test
+
+Use **Check for updates** in the private 0.1.10 build. Public builds need the private Windows installer once. Share only with invited testers.
+
+- **My day · Ctrl+Shift+E** brings today’s tasks to Speed Dial. Star priorities, move work to tomorrow, track progress and start a focus timer. Unfinished tasks carry over. Private tasks disappear when the window closes.
+- **Tab cleanup · Ctrl+Shift+U** finds extra copies, idle tabs and sleeping tabs by workspace. Review the selection before closing or moving tabs. Undo restores pages or reverses the last move. Save unsent form edits before closing.
+- **Organize saved pages · Ctrl+Shift+B** searches bookmarks and the reading list by title, address or local tag. Apply tags to multiple pages, sort alphabetically and filter unread items.
+- **Command palette · Ctrl+Shift+P** lets you pin up to ten commands, filter by source and calculate or convert units. Try `12 km to mi`. Press Ctrl+Enter to open an address or search the web. Private windows exclude saved pages and history.
+
+## Included from 0.1.10
 
 Install this build once over 0.1.9. Your next **Check for updates** uses the private tester feed. An older public build cannot discover private releases. Anyone with a copy of this build can fetch subsequent test updates. Only distribute it to invited testers.
 

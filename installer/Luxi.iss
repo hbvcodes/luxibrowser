@@ -1,4 +1,4 @@
-#define LuxiVersion "0.1.10"
+#define LuxiVersion "0.1.11"
 
 [Setup]
 AppId={{E076C3AC-93E2-4DE7-8DA3-8FE16E9009FA}

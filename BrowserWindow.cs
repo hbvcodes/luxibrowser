@@ -753,6 +753,7 @@ public partial class BrowserWindow : Window
                 Tabs = tabs.Where(t => t.LocalDocument == null).Select(t => t.Data).ToList(), Workspaces = workspaces
             };
             string sessionJson = JsonSerializer.Serialize(session, BrowserStore.Json);
+            PruneSavedTags();
             string libraryJson = JsonSerializer.Serialize(library, BrowserStore.Json);
             string settingsJson = JsonSerializer.Serialize(preferences, BrowserStore.Json);
             await BrowserStore.Write("session.json", sessionJson);

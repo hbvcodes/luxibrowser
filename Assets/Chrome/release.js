@@ -1,6 +1,10 @@
 'use strict';
 (() => {
   const releases = [
+    ['0.1.11','My day','Press Ctrl+Shift+E to plan today and tomorrow. Star priorities and track progress on Speed Dial. Unfinished tasks carry over.'],
+    ['0.1.11','Tab cleanup','Ctrl+Shift+U finds duplicate, idle and sleeping tabs. Review them, move or close selected pages, and undo the last cleanup. Save form edits first.'],
+    ['0.1.11','Organize saved pages','Ctrl+Shift+B opens bookmarks and reading list tools. Search, apply tags in bulk and filter unread pages.'],
+    ['0.1.11','Command palette','Press Ctrl+Shift+P to pin commands, filter tabs, saved pages and recent history, or try 12 km to mi.'],
     ['0.1.10','Private tester updates','Check for updates in the test build. Open Settings → VPN and proxy to configure browser routing.'],
     ['0.1.9','Light mode','Open the browser menu and select Appearance to cycle between Dark, Light and System. Website colors are unchanged.'],
     ['0.1.9','Signed-in devices','Open Account → Devices to review your sessions and see when each last refreshed.'],

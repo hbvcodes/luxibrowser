@@ -1,0 +1,25 @@
+#day-launch{display:flex;align-items:center;gap:7px;white-space:nowrap}
+#day-launch.day-complete svg{color:#9becc9}
+@container (max-width:460px){#home-controls .home-pill{padding:8px}#home-controls [data-tool=focus] span,#home-controls [data-tool=customize] span{display:none}}
+#day-summary{display:flex;align-items:center;gap:15px;border-radius:20px;padding:16px;background:linear-gradient(135deg,#ffffff12,#ffffff03);border:1px solid #ffffff1f}
+#day-ring{height:62px;width:62px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent,white) var(--arc,0deg),#ffffff17 0)}
+#day-count{display:grid;place-items:center;border-radius:50%;background:#17171b;width:54px;height:54px;font:12px 'JetBrains Mono',monospace}
+#day-date,#day-note,.day-title small,#day-list p{font-size:11px;line-height:1.6;color:#aaaab6}
+#day-head{font:600 17px 'Plus Jakarta Sans',sans-serif;margin-top:3px}
+#day-form,#day-nav,#day-actions,.day-task{display:flex;align-items:center;gap:5px}
+#day-form{margin-top:15px}#day-entry{min-width:0;flex:1;border:1px solid #ffffff24;background:#ffffff09;color:white;padding:11px 13px;border-radius:14px;font-size:13px}
+#day-form button,#day-nav button,#day-actions button,#day-cancel{font-size:11px;font-weight:600;padding:8px 10px;border-radius:12px;color:#c6c6ce}
+#day-nav{padding:4px;border-radius:15px;background:#ffffff08;margin:14px 0}#day-nav button{flex:1}
+#day-form button,#day-nav button[aria-pressed=true]{background:#f4f4f7;color:#101014}
+.day-task{padding:11px 6px;border-bottom:1px solid #ffffff12}
+.day-task button:not(.day-title){width:22px;height:24px;flex:none;border-radius:7px;line-height:1;color:#adadb8}
+.day-task .day-title{text-align:left;font-size:13px;line-height:1.5;flex:1;overflow-wrap:anywhere;min-width:0}
+.day-title small{display:block}
+.day-task button.day-check{width:18px;height:18px;border:1px solid #ffffff55;margin-right:4px;border-radius:6px;font-size:12px}
+.day-task.is-done .day-check{background:#dbf5e8;color:#101914}
+.day-task.is-done .day-title{color:#93939c;text-decoration:line-through}
+.day-task .day-star[aria-pressed=true]{color:#ffda8c}
+.day-task button:hover,#day-actions button:hover,#day-cancel:hover,#day-nav button[aria-pressed=false]:hover{background:#ffffff13;color:white}
+#day-actions{margin-top:12px;flex-wrap:wrap}#day-focus{background:#ffffff0d;margin-right:auto}
+#day-note{padding-top:8px}#day-list p{padding:14px 4px}
+#feature-panel [hidden]{display:none!important}

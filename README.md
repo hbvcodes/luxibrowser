@@ -1,6 +1,8 @@
 # Luxi Browser
 
-## Private test channel · 0.1.10
+## Private test channel · 0.1.11
+
+Plan tasks in My day (**Ctrl+Shift+E**), clean up tabs (**Ctrl+Shift+U**) or organize saved pages (**Ctrl+Shift+B**). Open the command palette with **Ctrl+Shift+P** to pin commands, calculate, convert units and filter results.
 
 Install the private Windows build once, then use **Check for updates**. Keep test installers private. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
 

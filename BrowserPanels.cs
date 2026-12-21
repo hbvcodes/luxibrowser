@@ -183,6 +183,9 @@ public partial class BrowserWindow
             {
                 case Key.L: if (comparison == null) ShowSplitPicker(); else SwapPanes(); break;
                 case Key.P: ShowPalette(); break;
+                case Key.U: ShowTabCleanup(); break;
+                case Key.B: if (!isPrivate) OpenLibraryPlus(false); break;
+                case Key.E: ShowDockTool("day"); break;
                 case Key.S: CapturePage(); break;
                 case Key.Y: ShowDockTool("notes"); break;
                 case Key.N: new BrowserWindow(true).Show(); break;
@@ -411,7 +414,7 @@ public partial class BrowserWindow
         SaveLink(new Link(tab.Data.Title, tab.Data.Url), reading: false);
     }
 
-    private sealed record ActionRow(string Title, string Detail, Action Run, Action? Options = null)
+    private sealed record ActionRow(string Title, string Detail, Action Run, Action? Options = null, string Kind = "command")
     {
         public override string ToString() => string.IsNullOrEmpty(Detail) ? Title : Title + "   ·   " + Detail;
     }
@@ -500,6 +503,9 @@ public partial class BrowserWindow
         var actions = new List<ActionRow>
         {
             new("New tab", "Ctrl+T", () => NewTab()),
+            new("My day", "Ctrl+Shift+E", () => ShowDockTool("day")),
+            new("Clean up tabs", "Ctrl+Shift+U", ShowTabCleanup),
+            new("Undo last tab cleanup", "Restore closed tabs or undo a move", UndoTabCleanup),
             new("Tab Atlas", "Ctrl+Shift+A", ToggleAtlas),
             new("Search tabs", "Ctrl+Shift+Space", ToggleSwitcher),
             new("Notes", "Ctrl+Shift+Y", () => ShowDockTool("notes")),
@@ -540,6 +546,9 @@ public partial class BrowserWindow
             if (!isPrivate) actions.Add(new("Save to reading list", "", SaveReading));
         }
         if (!isPrivate) actions.AddRange([
+            new("Organize saved pages", "Ctrl+Shift+B", () => OpenLibraryPlus(false)),
+            new("Account", "Saved logins and devices", ShowAccounts),
+            new("VPN and proxy", "Connection settings", () => NetworkPanel()),
             new("Bookmarks", "", () => ShowLibrary("Bookmarks")),
             new("Reading list", "", () => ShowLibrary("Reading list")),
             new("Session snapshots", "", ShowSnapshots),
@@ -549,8 +558,13 @@ public partial class BrowserWindow
             new("Memory settings", "", () => ShowSettings("memory")),
             new("Startup settings", "", () => ShowSettings("startup"))
         ]);
-        actions.AddRange(tabs.Select(tab => new ActionRow(tab.Data.Title, tab.Data.Workspace + " · " + tab.Data.Url, () => SelectTab(tab))));
-        actions.AddRange(library.Bookmarks.Select(link => new ActionRow(link.Title, "Bookmark · " + link.Url, () => NewTab(link.Url))));
+        actions.AddRange(tabs.Select(tab => new ActionRow(tab.Data.Title, tab.Data.Workspace + " · " + tab.Data.Url, () => SelectTab(tab), Kind: "tab")));
+        if (!isPrivate)
+        {
+            foreach (var (links, kind) in new[] { (library.Bookmarks, "bookmark"), (library.Reading, "reading"), (library.History, "history") })
+                actions.AddRange(links.DistinctBy(link => link.Url).Take(kind == "history" ? 500 : 2000)
+                    .Select(link => new ActionRow(link.Title, link.Url, () => NewTab(link.Url), Kind: kind)));
+        }
         ShowActions("Command palette", actions);
     }
 

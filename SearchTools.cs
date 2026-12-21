@@ -28,6 +28,8 @@ public partial class BrowserWindow
             new("Duplicate tab", "Ctrl+Shift+K", () => { if (focused is { } tab) DuplicateTab(tab); }),
             new("Reopen closed tab", "Ctrl+Shift+T", ReopenTab),
             new("Command palette", "Ctrl+Shift+P", ShowPalette),
+            new("My day", "Ctrl+Shift+E", () => ShowDockTool("day")),
+            new("Clean up tabs", "Ctrl+Shift+U", ShowTabCleanup),
             new("Search all tabs", "Ctrl+Shift+Space", ToggleSwitcher),
             new("Split view or swap sides", "Ctrl+Shift+L", () => { if (comparison == null) ShowSplitPicker(); else SwapPanes(); }),
             new("Mute or unmute tab", "Ctrl+M", () => { if (focused != null) ToggleAudio(focused); }),

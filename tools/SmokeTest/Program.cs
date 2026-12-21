@@ -74,8 +74,9 @@ internal static class Program
             await task;
             return task.GetType().GetProperty("Result")!.GetValue(task);
         }
-        var update=await Run("Check",new Version(0,1,9,0)) ?? throw new Exception("No tester update");
-        if(await Run("Check",new Version(0,1,10,0))!=null)throw new Exception("Repeat update");
+        var current=typeof(BrowserWindow).Assembly.GetName().Version!;
+        var update=await Run("Check",new Version(current.Major,current.Minor,current.Build-1,0)) ?? throw new Exception("No tester update");
+        if(await Run("Check",current)!=null)throw new Exception("Repeat update");
         var staged=await Run("Download",update,new Progress<int>());
         Console.WriteLine("PASS private update download "+staged!.GetType().GetProperty("Package")!.GetValue(staged));
     }
@@ -285,9 +286,65 @@ internal static class Program
         await Expect("!byId('release-dialog').open", "No repeat on same version");
     }
 
+    private static async Task TestProductivity()
+    {
+        await Js("byId('day-launch').click()");
+        await Expect("!!byId('day-entry')","My day opens");
+        await Js("byId('day-entry').value='Write draft';byId('day-form').requestSubmit()");
+        await Expect("byId('day-count').textContent==='0/1' && document.querySelector('.day-task')","Create task");
+        await Js("document.querySelector('.day-star').click()");
+        await Expect("document.querySelector('.day-star').getAttribute('aria-pressed')==='true'","Star task");
+        await Capture("day");
+        await Js("document.querySelector('.day-check').click()");
+        await Expect("byId('day-count').textContent==='1/1'","Task progress");
+        await Js("luxiTools.close()");
+        Shortcut(Key.B,true);
+        await Expect("!!byId('lp-search')","Library opens");
+        await Js("byId('lp-select').click();byId('lp-tag').value='Research';byId('lp-add').click()");
+        await Expect("byId('lp-results').innerText.includes('Research')","Apply tags");
+        await Capture("library-plus");
+        await Js("luxiTools.close()");
+        Shortcut(Key.P,true);
+        await Expect("visible(palette) && !!document.querySelector('.command-pin')","Command palette pins");
+        await Js("document.querySelector('.command-pin').click();document.querySelector('[data-kind=bookmark]').click()");
+        await Expect("byId('palette-results').innerText.includes('Alpha') && !byId('palette-results').innerText.includes('New tab')","Palette bookmarks filter");
+        await Js("document.querySelector('[data-kind=all]').click();paletteInput.value='45*2';paletteInput.dispatchEvent(new Event('input'))");
+        await Expect("document.querySelector('.command-answer .mini-title')?.textContent==='90'","Palette calculation");
+        await Js("paletteInput.value='';paletteInput.dispatchEvent(new Event('input'))");
+        await Capture("commands");
+        await Js("hidePanel(true)");
+        var tabs=Field<List<BrowserTab>>("tabs");
+        var space=Field<BrowserTab>("focused").Data.Workspace;
+        const string url="https://cleanup.invalid/article";
+        foreach(var pinned in new[]{true,false})
+            tabs.Add(new BrowserTab(new TabRecord{Url=url,Title="Duplicate article",Workspace=space,Pinned=pinned}));
+        Shortcut(Key.U,true);
+        await Expect("document.querySelectorAll('#cleanup-list input[type=checkbox]').length===1","Only safe duplicate offered");
+        await Capture("cleanup");
+        tabs.Single(t=>t.Data.Url==url && t.Data.Pinned).Data.Url=url+"/changed";
+        await Js("byId('cleanup-select').click();byId('cleanup-close').click()");
+        await Expect("visible(entryModal)","Confirm stale duplicate review");
+        await Js("byId('entry-submit').click()");
+        await Expect("byId('cleanup-status')?.textContent.includes('original tab changed')","Keep last copy when original changes");
+        tabs.Single(t=>t.Data.Url==url+"/changed").Data.Url=url;
+        await Js("byId('cleanup-refresh').click()");
+        await Expect("document.querySelectorAll('#cleanup-list input[type=checkbox]').length===1","Refresh duplicate review");
+        await Js("byId('cleanup-select').click();byId('cleanup-close').click()");
+        await Expect("visible(entryModal)","Confirm tab cleanup");
+        await Js("byId('entry-submit').click()");
+        await Until(()=>Task.FromResult(tabs.Count(t=>t.Data.Url==url)==1 && tabs.Any(t=>t.Data.Url==url && t.Data.Pinned)),"Cleanup keeps pinned copy");
+        await Expect("byId('cleanup-undo') && !byId('cleanup-undo').disabled","Cleanup undo available");
+        await Js("byId('cleanup-undo').click()");
+        await Until(()=>Task.FromResult(tabs.Count(t=>t.Data.Url==url)==2),"Cleanup undo restores tab");
+        await Js("luxiTools.close()");
+        foreach(var tab in tabs.Where(t=>t.Data.Url==url).ToList())Call("CloseTabInternal",tab,false);
+        await Expect("state.tabs.length===1","Cleanup fixture removed");
+    }
+
     private static async Task Test()
     {
         await Open(false);
+        await TestProductivity();
         Call("ToggleFullscreen");
         await Expect("state.fullscreen && [...document.querySelectorAll('#home-controls button')].every(b=>b.offsetWidth>0 && b.getBoundingClientRect().bottom<=innerHeight)", "Fullscreen Speed Dial controls");
         Shortcut(Key.T);
@@ -390,6 +447,12 @@ internal static class Program
         await TestTabTools();
         var regular = window;
         await Open(true);
+        Shortcut(Key.E,true);
+        await Expect("byId('day-count')?.textContent==='0/0'","Private tasks isolated");
+        await Js("luxiTools.close()");
+        Shortcut(Key.P,true);
+        await Expect("visible(palette) && !document.querySelector('[data-kind=history]') && !actions.rows.some(r=>r.kind==='bookmark')","Private palette excludes saved pages");
+        await Js("hidePanel(true)");
         await Js("openTool('notes')");
         await Expect("!byId('notes-editor').value && !byId('notes-list').innerText.includes('isolated note')", "Private note isolation");
         await Js("hidePanel()");

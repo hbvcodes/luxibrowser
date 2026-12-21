@@ -1,6 +1,8 @@
 # Luxi Browser — project guide
 
-## Private test channel · 0.1.10
+## Private test channel · 0.1.11
+
+My day and command pins are local. Saved tags follow exact URLs across bookmarks and the reading list. The command palette includes up to 500 recent history entries and 2,000 pages from each saved list. Private windows exclude these three sources.
 
 Install the private Windows build once, then use **Check for updates**. Keep test installers private. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
 
@@ -177,6 +179,17 @@ See [benchmarks](BENCHMARKS.md), [release notes](RELEASE.md) and [third-party no
 ## Version history
 
 Earlier entries describe features at release time. Refer to the guide above for current behavior.
+
+### Beta 0.1.11
+
+- **My day · Ctrl+Shift+E** brings today’s tasks to Speed Dial. Star priorities, move work to tomorrow, track progress and start a focus timer. Unfinished tasks carry over. Private tasks disappear when the window closes.
+- **Tab cleanup · Ctrl+Shift+U** finds extra copies, idle tabs and sleeping tabs by workspace. Review the selection before closing or moving tabs. Undo restores pages or reverses the last move. Save unsent form edits before closing.
+- **Organize saved pages · Ctrl+Shift+B** searches bookmarks and the reading list by title, address or local tag. Apply tags to multiple pages, sort alphabetically and filter unread items.
+- **Command palette · Ctrl+Shift+P** lets you pin up to ten commands, filter by source and calculate or convert units. Try `12 km to mi`. Press Ctrl+Enter to open an address or search the web. Private windows exclude saved pages and history.
+
+### Beta 0.1.10
+
+Private Windows updates and browser proxy settings.
 
 ### Beta 0.1.9
 

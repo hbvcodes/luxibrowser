@@ -89,6 +89,7 @@ public sealed class SessionData
 }
 public sealed class LibraryData
 {
+    public Dictionary<string, List<string>> SavedTags { get; set; } = [];
     public List<Link> Bookmarks { get; set; } = [];
     public List<Link> History { get; set; } = [];
     public List<Link> Reading { get; set; } = [];

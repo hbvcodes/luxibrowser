@@ -1,11 +1,12 @@
 // Run only after uploading to the private GitHub draft. No GitHub credentials go to Storage.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const {execFileSync}=require('node:child_process')
-const cwd=path.resolve('dist/private-0110')
+const keyDir=path.resolve('dist/private-0110')
 const endpoint='https://vsuddqmawnbjmefsbimo.supabase.co/functions/v1/luxi-updates'
-const key=type=>fs.readFileSync(path.join(cwd,type+'.key'),'utf8').trim()
+const key=type=>fs.readFileSync(path.join(keyDir,type+'.key'),'utf8').trim()
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex')
 const version=fs.readFileSync('LuxiBrowser.csproj','utf8').match(/<Version>(\d+\.\d+\.\d+)-beta<\/Version>/)[1]
+const cwd=path.resolve('dist/private-'+version.replaceAll('.',''))
 const repo='hbvcodes/luxi-test-releases'
 const gh=(...args)=>JSON.parse(execFileSync('gh',args,{encoding:'utf8'}))
 async function publish(part,body){

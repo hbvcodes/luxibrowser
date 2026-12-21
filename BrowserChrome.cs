@@ -259,6 +259,8 @@ public partial class BrowserWindow
             var message = document.RootElement;
             if (message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("action", out var command) ||
                 command.ValueKind != JsonValueKind.String || !message.TryGetProperty("value", out var value)) return;
+            if (HandleLibraryPlusCommand(command.GetString(), value)) return;
+            if (HandleCleanupCommand(command.GetString(), value)) return;
             if (HandleSwitcherCommand(command.GetString(), value)) return;
             if (HandleAtlasCommand(command.GetString(), value) || HandleCaptureCommand(command.GetString(), value)) return;
             switch (command.GetString())
@@ -579,7 +581,7 @@ public partial class BrowserWindow
         var data = new
         {
             generation, title, help, palette = chromePanel.Palette, live, empty, metrics,
-            rows = rows.Select((row, index) => new { title = row.Title, detail = row.Detail, index, options = row.Options is not null })
+            rows = rows.Select((row, index) => new { title = row.Title, detail = row.Detail, index, options = row.Options is not null, kind = row.Kind })
         };
         SendChrome(new { type = "panel", data });
     }
