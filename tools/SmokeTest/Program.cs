@@ -75,10 +75,12 @@ internal static class Program
             return task.GetType().GetProperty("Result")!.GetValue(task);
         }
         var current=typeof(BrowserWindow).Assembly.GetName().Version!;
-        var update=await Run("Check",new Version(current.Major,current.Minor,current.Build-1,0)) ?? throw new Exception("No tester update");
+        if ((bool)type.GetProperty("PrivateBeta",BindingFlags.NonPublic|BindingFlags.Static)!.GetValue(null)!)
+            throw new Exception("Public build selected the private feed");
+        var update=await Run("Check",new Version(current.Major,current.Minor,current.Build-1,0)) ?? throw new Exception("No public update");
         if(await Run("Check",current)!=null)throw new Exception("Repeat update");
         var staged=await Run("Download",update,new Progress<int>());
-        Console.WriteLine("PASS private update download "+staged!.GetType().GetProperty("Package")!.GetValue(staged));
+        Console.WriteLine("PASS public update download "+staged!.GetType().GetProperty("Package")!.GetValue(staged));
     }
 
     private static async Task TestProxy()

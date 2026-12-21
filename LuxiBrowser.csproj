@@ -7,7 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LuxiBrowser</AssemblyName>
     <Product>Luxi Browser</Product>
-    <Version>0.1.11-beta</Version>
+    <Version>0.1.12-beta</Version>
+    <DefineConstants Condition="'$(LuxiPrivateTest)' == 'true'">$(DefineConstants);LUXI_PRIVATE_TEST</DefineConstants>
     <ApplicationIcon>Assets/Luxi.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>

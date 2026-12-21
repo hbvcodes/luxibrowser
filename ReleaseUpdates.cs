@@ -19,7 +19,13 @@ internal static class ReleaseUpdates
     internal static bool IsBeta => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
         .InformationalVersion.Split('+', 2)[0].EndsWith("-beta", StringComparison.Ordinal);
     internal sealed record Update(Version Version, Uri Package, long Size, byte[] Digest, bool Private=false);
-    internal static bool PrivateBeta => IsBeta && File.Exists(Path.Combine(AppContext.BaseDirectory,"LuxiBrowser.tester"));
+    // Older testers leave a marker behind during in-place updates. A public
+    // build must follow GitHub even if the old marker is still present.
+#if LUXI_PRIVATE_TEST
+    internal static bool PrivateBeta => IsBeta;
+#else
+    internal static bool PrivateBeta => false;
+#endif
     private const string Origin = "https://vsuddqmawnbjmefsbimo.supabase.co";
     private const string Feed = Origin + "/functions/v1/luxi-updates?file=" + PackageName;
     private sealed record TestPackage(string Name, string Version, long Size, string Sha256, string[] Urls);

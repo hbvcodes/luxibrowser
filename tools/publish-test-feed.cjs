@@ -6,8 +6,10 @@ const endpoint='https://vsuddqmawnbjmefsbimo.supabase.co/functions/v1/luxi-updat
 const key=type=>fs.readFileSync(path.join(keyDir,type+'.key'),'utf8').trim()
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex')
 const version=fs.readFileSync('LuxiBrowser.csproj','utf8').match(/<Version>(\d+\.\d+\.\d+)-beta<\/Version>/)[1]
-const cwd=path.resolve('dist/private-'+version.replaceAll('.',''))
-const repo='hbvcodes/luxi-test-releases'
+const bridge=process.argv.includes('--public-handoff')
+if(bridge&&version!=='0.1.12')throw Error('Only 0.1.12 is the public handoff')
+const cwd=path.resolve(bridge?'dist/public-0112':'dist/private-'+version.replaceAll('.',''))
+const repo=bridge?'hbvcodes/luxibrowser':'hbvcodes/luxi-test-releases'
 const gh=(...args)=>JSON.parse(execFileSync('gh',args,{encoding:'utf8'}))
 async function publish(part,body){
  for(let i=0;i<4;i++){
@@ -19,9 +21,9 @@ async function publish(part,body){
  }
 }
 async function main(){
- if(gh('repo','view',repo,'--json','visibility').visibility!=='PRIVATE')throw Error('Not a private repo')
- const release=gh('release','view','v'+version+'-beta','--repo',repo,'--json','assets,isPrerelease')
- if(!release.isPrerelease)throw Error('Not a beta')
+ if(gh('repo','view',repo,'--json','visibility').visibility!==(bridge?'PUBLIC':'PRIVATE'))throw Error('Unexpected visibility')
+ const release=gh('release','view','v'+version+'-beta','--repo',repo,'--json','assets,isPrerelease,isDraft')
+ if(!release.isPrerelease||bridge&&release.isDraft)throw Error('Expected beta release')
  const files={}
  const names=['luxi-update-win-x64.zip']
  await publish('init')

@@ -1,6 +1,10 @@
 # Testing Luxi desktop
 
-## Private distribution
+## Public beta migration
+
+Versions 0.1.10 and 0.1.11 have public rebuilds. Keep the old tester feed pinned to the public 0.1.12 patch so previous testers can migrate. Future private tests need a separate feed. Only builds compiled with LuxiPrivateTest enabled use tester updates.
+
+## Historical private distribution
 
 Use the private tester repository for releases. Leave the public release feed unchanged. Windows testers need the private installer once. After that, Check for updates reads only the private manifest, requests temporary download links, verifies package size and SHA-256 and stages the matching platform update. No tester needs a GitHub token or account. The shared reader capability is recoverable by anyone with the installer. It cannot publish updates. There is no per-tester revocation. Rotate it by issuing a new installer if leaked.
 

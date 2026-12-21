@@ -1,16 +1,16 @@
 # Luxi Browser — project guide
 
-## Private test channel · 0.1.11
+## Windows beta · 0.1.12
 
 My day and command pins are local. Saved tags follow exact URLs across bookmarks and the reading list. The command palette includes up to 500 recent history entries and 2,000 pages from each saved list. Private windows exclude these three sources.
 
-Install the private Windows build once, then use **Check for updates**. Keep test installers private. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
+Use **Check for updates** in the public beta or former tester builds. Version 0.1.12 switches both to the public beta feed. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
 
 ## Public channel
 
 [Feature directory](#feature-directory) · [Accounts](#accounts-and-default-browser) · [Quick start](#quick-start) · [Extensions](#extensions) · [Source map](#source-map) · [Build](#build-and-install) · [Version history](#version-history)
 
-Luxi Browser runs on Windows x64 using WPF and WebView2. Google is the default search provider. [Download the public Windows installer](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/luxibrowsersetup.exe).
+Luxi Browser runs on Windows x64 using WPF and WebView2. Google is the default search provider. [Download the public Windows installer](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.12-beta/luxibrowsersetup.exe).
 
 - Choose **Appearance** in the browser menu to cycle between Dark, Light and System. This changes Luxi and Account while keeping website colors independent.
 - Open **Account → Devices** for the current session, platform and token refresh times. Multiple sessions can belong to one computer. This is not a live presence indicator. Sign out on the device to end its session.
@@ -179,6 +179,10 @@ See [benchmarks](BENCHMARKS.md), [release notes](RELEASE.md) and [third-party no
 ## Version history
 
 Earlier entries describe features at release time. Refer to the guide above for current behavior.
+
+### Beta 0.1.12
+
+Former testers now receive public beta updates.
 
 ### Beta 0.1.11
 

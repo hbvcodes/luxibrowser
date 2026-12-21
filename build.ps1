@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    & $Dotnet publish LuxiBrowser.csproj -c Release -r win-x64 --self-contained true -o dist/publish --source https://api.nuget.org/v3/index.json
+    & $Dotnet publish LuxiBrowser.csproj -c Release -r win-x64 --self-contained true -o dist/publish "-p:LuxiPrivateTest=$($PrivateTest.IsPresent)" --source https://api.nuget.org/v3/index.json
     if ($LASTEXITCODE -ne 0) { throw 'Luxi publish failed.' }
     $keyFile = 'dist/publish/LuxiBrowser.tester'
     if ($PrivateTest) {

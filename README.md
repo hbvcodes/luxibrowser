@@ -1,14 +1,14 @@
 # Luxi Browser
 
-## Private test channel · 0.1.11
+## Windows beta · 0.1.12
 
 Plan tasks in My day (**Ctrl+Shift+E**), clean up tabs (**Ctrl+Shift+U**) or organize saved pages (**Ctrl+Shift+B**). Open the command palette with **Ctrl+Shift+P** to pin commands, calculate, convert units and filter results.
 
-Install the private Windows build once, then use **Check for updates**. Keep test installers private. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
+Use **Check for updates** in the public beta or former tester builds. Version 0.1.12 switches both to the public beta feed. See [release notes](RELEASE.md) and [testing and distribution](TESTING.md).
 
 ## Public channel
 
-Luxi Browser runs on Windows x64 using WPF and WebView2. Google is the default search provider. [Download the public Windows installer](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.9-beta/luxibrowsersetup.exe).
+Luxi Browser runs on Windows x64 using WPF and WebView2. Google is the default search provider. [Download the public Windows installer](https://github.com/hbvcodes/luxibrowser/releases/download/v0.1.12-beta/luxibrowsersetup.exe).
 
 - Choose **Appearance** in the browser menu to cycle between Dark, Light and System. This changes Luxi and Account while keeping website colors independent.
 - Open **Account → Devices** for the current session, platform and token refresh times. Multiple sessions can belong to one computer. This is not a live presence indicator. Sign out on the device to end its session.
